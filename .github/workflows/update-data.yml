@@ -1,0 +1,74 @@
+name: Update data
+
+on:
+  schedule:
+    # 10:00 UTC (4-5 AM Central) every day, November through April.
+    - cron: "0 10 * 11,12,1,2,3,4 *"
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "ESPN season year (the year the season ends, e.g. 2027 for 2026-27). Blank = current season."
+        required: false
+        default: ""
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run tests
+        run: |
+          pip install pytest
+          pytest -q
+          node --test 'site/tests/*.test.js'
+
+      - name: Fetch shot data
+        env:
+          SEASON: ${{ inputs.season }}
+        run: |
+          if [ -n "$SEASON" ]; then
+            python3 scripts/fetch.py --season "$SEASON"
+          else
+            python3 scripts/fetch.py
+          fi
+
+      - name: Commit data if it changed
+        id: commit
+        run: |
+          git add data
+          if git diff --cached --quiet; then
+            echo "No data changes."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Update shot data ($(date -u +%Y-%m-%d))"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: update
+    if: needs.update.outputs.changed == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-pages.yml

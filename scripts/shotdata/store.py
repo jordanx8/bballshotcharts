@@ -1,0 +1,212 @@
+"""On-disk data layout and deterministic rebuilds.
+
+data/
+  meta.json
+  <season>/
+    conferences.json           baseline conference membership used this season
+    games.json                 every completed game seen on a baseline team's schedule
+    games/<gameId>.json        per-game LSU shots + per-conference cell counts
+    lsu/shots.json             all LSU field-goal attempts, rebuilt from games/
+    baseline/<id>.json         published baselines (power, sec), rebuilt from games/
+
+Each per-game file is overwritten whenever that game is re-fetched, and the
+aggregates are always rebuilt from those files, so reprocessing never
+double-counts.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .espn import BASELINE_CONFERENCES, GameResult
+
+SCHEMA = 3
+
+# Published baselines: id -> (label, short label, conferences summed).
+BASELINES = {
+    "power": ("Power conferences", "Power avg", tuple(BASELINE_CONFERENCES)),
+    "sec": ("SEC only", "SEC avg", ("SEC",)),
+}
+
+DELETE = object()   # marker in build_outputs: remove this path
+
+
+def dumps(obj) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
+
+
+def membership_hash(membership: dict) -> str:
+    canon = json.dumps({c: sorted(ids, key=int) for c, ids in membership.items()}, sort_keys=True)
+    return hashlib.sha256(canon.encode()).hexdigest()[:12]
+
+
+def game_payload(result: GameResult, membership: str) -> dict:
+    return {
+        "schema": SCHEMA,
+        "membership": membership,
+        "game_id": result.game_id,
+        "date": result.date,
+        "teams": result.teams,
+        "lsu_shots": result.lsu_shots,
+        "cells": result.cells,
+        "fga": result.fga,
+        "excluded": result.excluded,
+    }
+
+
+class SeasonStore:
+    def __init__(self, data_dir: Path, season: int | str):
+        self.data_dir = Path(data_dir)
+        self.season = str(season)
+        self.season_dir = self.data_dir / self.season
+
+    # ---- reading -------------------------------------------------------
+    def _read(self, path: Path, default):
+        try:
+            return json.loads(path.read_text())
+        except FileNotFoundError:
+            return default
+
+    def game_index(self) -> dict:
+        games = self._read(self.season_dir / "games.json", {"games": []})["games"]
+        return {g["id"]: g for g in games}
+
+    def game_file(self, game_id: str) -> Path:
+        return self.season_dir / "games" / f"{game_id}.json"
+
+    def is_current(self, game_id: str, membership: str) -> bool:
+        """True when the stored game file uses this schema and membership."""
+        p = self._read(self.game_file(game_id), None)
+        return bool(p) and p.get("schema") == SCHEMA and p.get("membership") == membership
+
+    def processed_payloads(self, index: dict, new_payloads: dict) -> list[dict]:
+        payloads = []
+        for gid, entry in index.items():
+            if not entry.get("processed"):
+                continue
+            p = new_payloads.get(gid) or self._read(self.game_file(gid), None)
+            if p is not None and p.get("schema") == SCHEMA:
+                payloads.append(p)
+        return payloads
+
+    # ---- building ------------------------------------------------------
+    @staticmethod
+    def build_baselines(payloads: list[dict]) -> dict:
+        out = {}
+        for bid, (label, short, confs) in BASELINES.items():
+            totals: dict[str, list[int]] = {}
+            fga = excluded = games = 0
+            for p in payloads:
+                counted = False
+                for conf in confs:
+                    if conf not in p["fga"]:
+                        continue
+                    counted = True
+                    fga += p["fga"][conf]
+                    excluded += p["excluded"].get(conf, 0)
+                    for key, (a, m, pts) in p["cells"].get(conf, {}).items():
+                        t = totals.setdefault(key, [0, 0, 0])
+                        t[0] += a
+                        t[1] += m
+                        t[2] += pts
+                games += counted
+            cells = []
+            for key, (a, m, pts) in totals.items():
+                x, y, pa = (int(v) for v in key.split(","))
+                cells.append([x, y, pa, a, m, pts])
+            cells.sort()
+            out[bid] = {
+                "id": bid,
+                "label": label,
+                "short": short,
+                "conferences": list(confs),
+                "columns": ["x", "y", "pa", "fga", "fgm", "pts"],
+                "cells": cells,
+                "games": games,
+                "fga": fga,
+                "excluded": excluded,
+            }
+        return out
+
+    @staticmethod
+    def build_lsu(payloads: list[dict]) -> dict:
+        shots = [s for p in payloads for s in p["lsu_shots"]]
+        shots.sort(key=lambda s: (s["date"], s["game_id"], s["seq"]))
+        return {"columns_note": "one row per LSU field-goal attempt", "shots": shots}
+
+    def build_outputs(self, index: dict, new_payloads: dict, membership: dict,
+                      now: datetime | None = None) -> dict:
+        """Return {path: text or DELETE} for everything this season's state should produce."""
+        outputs: dict[Path, object] = {}
+        for gid, payload in new_payloads.items():
+            outputs[self.game_file(gid)] = dumps(payload)
+
+        outputs[self.season_dir / "conferences.json"] = dumps({
+            "conferences": {c: {"group": BASELINE_CONFERENCES[c], "teams": sorted(ids, key=int)}
+                            for c, ids in membership.items()},
+            "membership": membership_hash(membership),
+        })
+
+        games = sorted(index.values(), key=lambda g: (g["date"], g["id"]))
+        outputs[self.season_dir / "games.json"] = dumps({"games": games})
+
+        payloads = self.processed_payloads(index, new_payloads)
+        lsu = self.build_lsu(payloads)
+        baselines = self.build_baselines(payloads)
+        outputs[self.season_dir / "lsu" / "shots.json"] = dumps(lsu)
+        for bid, b in baselines.items():
+            outputs[self.season_dir / "baseline" / f"{bid}.json"] = dumps(b)
+
+        legacy = self.season_dir / "sec"
+        if legacy.exists():
+            outputs[legacy] = DELETE
+
+        changed = any(self._differs(path, text) for path, text in outputs.items())
+
+        meta_path = self.data_dir / "meta.json"
+        meta = self._read(meta_path, {"seasons": {}})
+        season_meta = {
+            "games_processed": sum(1 for g in games if g.get("processed")),
+            "games_unprocessed": sum(1 for g in games if not g.get("processed")),
+            "lsu_fga": len(lsu["shots"]),
+            "baselines": {bid: {k: b[k] for k in ("label", "short", "games", "fga", "excluded")}
+                          for bid, b in baselines.items()},
+        }
+        if meta.get("seasons", {}).get(self.season) != season_meta:
+            changed = True
+        new_meta = dict(meta)
+        new_meta["seasons"] = dict(meta.get("seasons", {}))
+        new_meta["seasons"][self.season] = season_meta
+        new_meta["current_season"] = max(new_meta["seasons"], key=int)
+        if changed or "updated_at" not in meta:
+            now = now or datetime.now(timezone.utc)
+            new_meta["updated_at"] = now.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+        outputs[meta_path] = dumps(new_meta)
+        return outputs
+
+    @staticmethod
+    def _differs(path: Path, text) -> bool:
+        if text is DELETE:
+            return path.exists()
+        try:
+            return path.read_text() != text
+        except FileNotFoundError:
+            return True
+
+    @staticmethod
+    def write_outputs(outputs: dict) -> list[Path]:
+        written = []
+        for path, text in outputs.items():
+            if not SeasonStore._differs(path, text):
+                continue
+            if text is DELETE:
+                shutil.rmtree(path) if path.is_dir() else path.unlink()
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text)
+            written.append(path)
+        return written

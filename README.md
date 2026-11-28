@@ -1,0 +1,72 @@
+# LSU Shot Charts
+
+Shot charts for LSU men's basketball, showing where each player shoots and how efficient they are from each spot compared with power-conference teams (or the SEC alone).
+
+- **Data:** a GitHub Actions job pulls play-by-play from ESPN every night during the season and commits it to `data/` as JSON.
+- **Site:** a static page in `site/`, published with GitHub Pages, with two views of the same filtered shots. Both compare against the baseline chosen in the "Compare with" menu: power conferences (the default) or SEC only.
+  - **Hex map:** a hexagon for each area of the court. Its size shows how often the player shoots from there, and its color shows smoothed points per shot vs the baseline.
+  - **Zones:** ten zones (under 8 ft; 8–16 ft left/center/right; long 2; corner 3 left/right; above-the-break 3 left/center/right), each labelled with makes/attempts and FG%. Each zone is green when its FG% is more than 3 points above the baseline's FG% for that zone, yellow when within 3, and red when more than 3 below. Zones under the **Min. attempts** setting (default 10, adjustable from 1 to 50 and remembered in your browser) are gray, with their numbers still shown.
+  - An optional dot layer shows every shot in either view, and the zone table below the chart repeats the zone numbers.
+
+## Run the fetcher locally
+
+It needs Python 3.11+ and only the standard library.
+
+```bash
+python3 scripts/fetch.py --dry-run          # show what would be fetched, write nothing
+python3 scripts/fetch.py                    # update the current season
+python3 scripts/fetch.py --season 2026      # backfill another season (2026 = 2025-26)
+```
+
+ESPN names a season by the year it ends, so 2026-27 is `--season 2027`. Each run reads the season's conference membership from ESPN's standings, collects the schedules of every baseline team, and fetches only completed games that are new, failed last time, finished in the last 3 days (to pick up ESPN's late corrections), or stored in an older format. A second run with nothing new changes no files.
+
+A full season is about 1,600 games: the first backfill takes about 10 minutes, and a typical nightly run takes 1–2 minutes. If the membership lookup for any conference fails, the run stops without changing anything.
+
+## Data layout
+
+```
+data/
+  meta.json                   last update time, seasons, coverage counts
+  <season>/
+    conferences.json          baseline conference membership used this season
+    games.json                every completed game on a baseline team's schedule
+    games/<gameId>.json       per game: LSU shots + shot counts per court cell, by conference
+    lsu/shots.json            every LSU field-goal attempt (rebuilt from games/)
+    baseline/power.json       power-conference baseline: [x, y, pa, fga, fgm, pts] per 1-ft cell
+    baseline/sec.json         SEC-only baseline, same format
+```
+
+Coordinates are ESPN's: integer feet, with `x` from 0 to 50 across the court (rim at 25) and `y` in feet from the rim toward half court. The baseline covers every game played by the ACC, Big Ten, Big 12, SEC and Big East teams (79 in 2026-27), LSU included, counting only those teams' shots. 2-vs-3 comes from ESPN's `pointsAttempted`, falling back to `scoreValue` in the occasional game where ESPN reports 0 there.
+
+## Automation
+
+| Workflow | When | What it does |
+|---|---|---|
+| `update-data.yml` | Nightly at 10:00 UTC, Nov–Apr, plus manual runs | Runs the tests and the fetcher, then commits `data/` only if it changed. When it commits, it calls the deploy. |
+| `deploy-pages.yml` | Pushes to `main` that touch `site/` or `data/`, calls from `update-data`, manual runs | Copies `site/` with `data/` mounted at `data/`, then publishes to GitHub Pages. |
+
+To backfill a season, open **Actions → Update data → Run workflow** and enter the season year, such as `2026` for 2025-26.
+
+### One-time GitHub setup
+
+1. **Settings → Pages → Build and deployment → Source:** choose **GitHub Actions**.
+2. **Settings → Actions → General → Workflow permissions:** choose **Read and write permissions**, so the nightly job can commit data.
+3. Push to `main`, then run **Update data** once by hand. The site will be at `https://<owner>.github.io/bballshotcharts/`.
+
+If a nightly run fails, for example because ESPN changed its format or was unreachable, nothing is committed and the site keeps serving the last good data. The failed run's log names the missing field or the game that failed.
+
+## Tests
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install pytest
+.venv/bin/pytest
+node --test 'site/tests/*.test.js'
+```
+
+## Preview the site
+
+```bash
+python3 scripts/serve.py
+```
+
+Then open http://localhost:8000. The script serves `site/` with `data/` mounted at `site/data/`, the same way the Pages deploy lays them out.
