@@ -42,7 +42,7 @@ function empty() {
   return { fga: 0, fgm: 0, pts: 0 };
 }
 
-// Returns rows in ZONES order plus a total, each with LSU and SEC figures.
+// Returns rows in ZONES order plus a total, each with LSU and baseline figures.
 export function zoneTable(shots, cells) {
   const lsu = Object.fromEntries(ZONES.map((z) => [z.id, empty()]));
   const sec = Object.fromEntries(ZONES.map((z) => [z.id, empty()]));

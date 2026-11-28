@@ -1,4 +1,4 @@
-// Hex binning and smoothed efficiency vs the SEC baseline.
+// Hex binning and smoothed efficiency vs the selected baseline (power conferences or SEC).
 // Pure functions, no DOM, so they run in Node tests too.
 //
 // Court coordinates here are feet with the rim at the origin:
@@ -8,7 +8,7 @@
 export const CONFIG = {
   hexRadius: 2.5,    // ft, center to corner (pointy-top hexes)
   sigma: 4,          // ft, Gaussian smoothing radius
-  shrinkK: 10,       // pseudo-shots pulling thin samples toward the SEC value
+  shrinkK: 10,       // pseudo-shots pulling thin samples toward the baseline value
   muteBelow: 8,      // weighted nearby shots below which a hex makes no claim
   saturateAt: 0.4,   // |Δ points per shot| where the color scale saturates
   sizeCapQuantile: 0.95,
@@ -69,7 +69,7 @@ export function smoothAt(cx, cy, points, sigma = CONFIG.sigma) {
   return { W, P };
 }
 
-// Shrink the player's smoothed points per shot toward the SEC value.
+// Shrink the player's smoothed points per shot toward the baseline value.
 export function adjustedDelta(W, P, S, k = CONFIG.shrinkK) {
   const ppsAdj = (P + k * S) / (W + k);
   return { ppsAdj, delta: ppsAdj - S };
@@ -81,7 +81,7 @@ export function quantile(sorted, q) {
   return sorted[i];
 }
 
-// shots: LSU shot rows ({x, y, made, pts, ...}); cells: SEC [x, y, pa, fga, fgm, pts]
+// shots: LSU shot rows ({x, y, made, pts, ...}); cells: baseline [x, y, pa, fga, fgm, pts]
 export function computeHexes(shots, cells, cfg = CONFIG) {
   const located = shots.filter((s) => s.x != null && s.y != null);
   const lsuPts = located.map((s) => ({ ...toCourt(s.x, s.y), fga: 1, pts: s.pts }));

@@ -2,8 +2,9 @@ import copy
 import json
 from datetime import datetime, timezone
 
+from conftest import KANSAS, OPPONENT, relabel_team
 from shotdata.espn import LSU_ID, box_score_totals, parse_game
-from shotdata.store import SeasonStore, game_payload
+from shotdata.store import SCHEMA, SeasonStore, game_payload, membership_hash
 
 T1 = datetime(2026, 11, 28, 10, 0, tzinfo=timezone.utc)
 T2 = datetime(2026, 11, 29, 10, 0, tzinfo=timezone.utc)
@@ -14,13 +15,14 @@ def entry(result, processed=True, reason=None):
             "processed": processed, "reason": reason}
 
 
-def run(store, results, now):
+def run(store, results, membership, now):
+    mhash = membership_hash(membership)
     index = store.game_index()
     payloads = {}
     for r in results:
         index[r.game_id] = entry(r)
-        payloads[r.game_id] = game_payload(r)
-    return store.write_outputs(store.build_outputs(index, payloads, now=now))
+        payloads[r.game_id] = game_payload(r, mhash)
+    return store.write_outputs(store.build_outputs(index, payloads, membership, now=now))
 
 
 def snapshot(root):
@@ -28,78 +30,140 @@ def snapshot(root):
             for p in sorted(root.rglob("*.json"))}
 
 
-def test_per_game_file_has_shots_and_cells(tmp_path, load_fixture):
+def baseline(tmp_path, bid):
+    return json.loads((tmp_path / "2027" / "baseline" / f"{bid}.json").read_text())
+
+
+def test_per_game_file_is_schema_2_with_conference_cells(tmp_path, load_fixture, membership, team_conf):
     store = SeasonStore(tmp_path, 2027)
-    r = parse_game(load_fixture("lsu_game_shots.json"))
-    run(store, [r], T1)
+    r = parse_game(load_fixture("lsu_game_shots.json"), team_conf)
+    run(store, [r], membership, T1)
     payload = json.loads(store.game_file(r.game_id).read_text())
+    assert payload["schema"] == SCHEMA
+    assert payload["membership"] == membership_hash(membership)
     assert len(payload["lsu_shots"]) == len(r.lsu_shots)
-    assert sum(c[0] for c in payload["cells"].values()) == payload["sec_fga"] - payload["sec_excluded"]
-    cells = json.loads((tmp_path / "2027" / "sec" / "cells.json").read_text())
-    assert cells["columns"] == ["x", "y", "pa", "fga", "fgm", "pts"]
-    assert sum(c[3] for c in cells["cells"]) == payload["sec_fga"]
+    sec_cells = sum(c[0] for c in payload["cells"]["SEC"].values())
+    assert sec_cells == payload["fga"]["SEC"] - payload["excluded"]["SEC"]
+    conf = json.loads((tmp_path / "2027" / "conferences.json").read_text())
+    assert conf["membership"] == membership_hash(membership)
+    assert conf["conferences"]["SEC"]["group"] == 23
 
 
-def test_excluded_coordinates_counted(tmp_path, load_fixture):
+def test_power_is_sum_of_conferences_and_sec_only_holds_sec(tmp_path, load_fixture, membership, team_conf):
     store = SeasonStore(tmp_path, 2027)
-    run(store, [parse_game(load_fixture("game_missing_coords.json"))], T1)
-    meta = json.loads((tmp_path / "meta.json").read_text())
-    assert meta["seasons"]["2027"]["sec_excluded"] == 2
+    game = parse_game(relabel_team(load_fixture("lsu_game_small.json"), OPPONENT, KANSAS), team_conf)
+    run(store, [game], membership, T1)
+    power, sec = baseline(tmp_path, "power"), baseline(tmp_path, "sec")
+    assert power["fga"] == game.fga["SEC"] + game.fga["B12"]
+    assert sec["fga"] == game.fga["SEC"]
+    assert sec["conferences"] == ["SEC"] and sec["short"] == "SEC avg"
+    # Every power cell equals the sum of that cell across conferences.
+    expected = {}
+    for conf_cells in game.cells.values():
+        for key, (a, m, pts) in conf_cells.items():
+            e = expected.setdefault(key, [0, 0, 0])
+            e[0] += a
+            e[1] += m
+            e[2] += pts
+    got = {f"{x},{y},{pa}": [a, m, pts] for x, y, pa, a, m, pts in power["cells"]}
+    assert got == expected
+    sec_got = {f"{x},{y},{pa}": [a, m, pts] for x, y, pa, a, m, pts in sec["cells"]}
+    assert sec_got == game.cells["SEC"]
 
 
-def test_reprocessing_is_byte_identical(tmp_path, load_fixture):
+def test_non_power_opponent_not_in_any_baseline(tmp_path, load_fixture, membership, team_conf):
     store = SeasonStore(tmp_path, 2027)
-    r = parse_game(load_fixture("lsu_game_shots.json"))
-    run(store, [r], T1)
+    r = parse_game(load_fixture("lsu_game_small.json"), team_conf)
+    run(store, [r], membership, T1)
+    assert baseline(tmp_path, "power")["fga"] == r.fga["SEC"] == baseline(tmp_path, "sec")["fga"]
+
+
+def test_meta_lists_baselines(tmp_path, load_fixture, membership, team_conf):
+    store = SeasonStore(tmp_path, 2027)
+    run(store, [parse_game(load_fixture("game_missing_coords.json"), team_conf)], membership, T1)
+    meta = json.loads((tmp_path / "meta.json").read_text())["seasons"]["2027"]
+    assert set(meta["baselines"]) == {"power", "sec"}
+    assert meta["baselines"]["sec"]["excluded"] == 2
+    assert meta["baselines"]["power"]["label"] == "Power conferences"
+
+
+def test_reprocessing_is_byte_identical(tmp_path, load_fixture, membership, team_conf):
+    store = SeasonStore(tmp_path, 2027)
+    run(store, [parse_game(load_fixture("lsu_game_shots.json"), team_conf)], membership, T1)
     before = snapshot(tmp_path)
-    written = run(store, [parse_game(load_fixture("lsu_game_shots.json"))], T2)
+    written = run(store, [parse_game(load_fixture("lsu_game_shots.json"), team_conf)], membership, T2)
     assert written == []
     assert snapshot(tmp_path) == before  # including meta.updated_at
 
 
-def test_correction_replaces_instead_of_double_counting(tmp_path, load_fixture):
+def test_correction_replaces_instead_of_double_counting(tmp_path, load_fixture, membership, team_conf):
     store = SeasonStore(tmp_path, 2027)
     summary = load_fixture("lsu_game_shots.json")
-    run(store, [parse_game(summary)], T1)
+    run(store, [parse_game(summary, team_conf)], membership, T1)
     corrected = copy.deepcopy(summary)
-    # ESPN later flips one LSU miss to a make.
     miss = next(p for p in corrected["plays"]
                 if p.get("pointsAttempted") == 2 and not p["scoringPlay"])
     miss["scoringPlay"] = True
     miss["scoreValue"] = 2
-    run(store, [parse_game(corrected)], T2)
+    run(store, [parse_game(corrected, team_conf)], membership, T2)
+    original = parse_game(summary, team_conf).lsu_shots
     shots = json.loads((tmp_path / "2027" / "lsu" / "shots.json").read_text())["shots"]
-    assert len(shots) == len(parse_game(summary).lsu_shots)
-    assert sum(s["made"] for s in shots) == sum(s["made"] for s in parse_game(summary).lsu_shots) + 1
+    assert len(shots) == len(original)
+    assert sum(s["made"] for s in shots) == sum(s["made"] for s in original) + 1
+    assert baseline(tmp_path, "sec")["fga"] == len(original)
     meta = json.loads((tmp_path / "meta.json").read_text())
     assert meta["updated_at"] == "2026-11-29T10:00:00Z"
 
 
-def test_shared_sec_game_counted_once(tmp_path, load_fixture):
-    """A game on two SEC schedules has one id, so it lands in the index once."""
+def test_shared_game_counted_once(tmp_path, load_fixture, membership, team_conf):
     store = SeasonStore(tmp_path, 2027)
-    r = parse_game(load_fixture("lsu_game_shots.json"))
-    run(store, [r, parse_game(load_fixture("lsu_game_shots.json"))], T1)
-    cells = json.loads((tmp_path / "2027" / "sec" / "cells.json").read_text())
-    assert cells["games"] == 1
-    assert cells["fga"] == r.sec_fga
+    r = parse_game(load_fixture("lsu_game_shots.json"), team_conf)
+    run(store, [r, parse_game(load_fixture("lsu_game_shots.json"), team_conf)], membership, T1)
+    sec = baseline(tmp_path, "sec")
+    assert sec["games"] == 1
+    assert sec["fga"] == r.fga["SEC"]
 
 
-def test_unprocessed_game_listed_and_not_aggregated(tmp_path, load_fixture):
+def test_is_current_detects_old_schema_and_stale_membership(tmp_path, load_fixture, membership, team_conf):
     store = SeasonStore(tmp_path, 2027)
-    empty = parse_game(load_fixture("game_no_plays.json"))
+    r = parse_game(load_fixture("lsu_game_shots.json"), team_conf)
+    run(store, [r], membership, T1)
+    mhash = membership_hash(membership)
+    assert store.is_current(r.game_id, mhash)
+    changed = dict(membership, B12=[KANSAS, "2306"])
+    assert not store.is_current(r.game_id, membership_hash(changed))
+    old = json.loads(store.game_file(r.game_id).read_text())
+    del old["schema"]
+    store.game_file(r.game_id).write_text(json.dumps(old))
+    assert not store.is_current(r.game_id, mhash)
+    assert not store.is_current("missing", mhash)
+
+
+def test_legacy_sec_folder_removed(tmp_path, load_fixture, membership, team_conf):
+    legacy = tmp_path / "2027" / "sec"
+    legacy.mkdir(parents=True)
+    (legacy / "cells.json").write_text("{}")
+    store = SeasonStore(tmp_path, 2027)
+    run(store, [parse_game(load_fixture("lsu_game_shots.json"), team_conf)], membership, T1)
+    assert not legacy.exists()
+
+
+def test_unprocessed_game_listed_and_not_aggregated(tmp_path, load_fixture, membership, team_conf):
+    store = SeasonStore(tmp_path, 2027)
+    empty = parse_game(load_fixture("game_no_plays.json"), team_conf)
     index = {empty.game_id: entry(empty, processed=False, reason="no plays")}
-    store.write_outputs(store.build_outputs(index, {}, now=T1))
+    store.write_outputs(store.build_outputs(index, {}, membership, now=T1))
     games = json.loads((tmp_path / "2027" / "games.json").read_text())["games"]
     assert games[0]["processed"] is False and games[0]["reason"] == "no plays"
-    meta = json.loads((tmp_path / "meta.json").read_text())
-    assert meta["seasons"]["2027"]["games_unprocessed"] == 1
-    assert meta["seasons"]["2027"]["lsu_fga"] == 0
+    meta = json.loads((tmp_path / "meta.json").read_text())["seasons"]["2027"]
+    assert meta["games_unprocessed"] == 1
+    assert meta["lsu_fga"] == 0
+    assert meta["baselines"]["power"]["games"] == 0
 
 
-def test_lsu_counts_match_box_score(load_fixture):
+def test_lsu_counts_match_box_score(load_fixture, team_conf):
     summary = load_fixture("lsu_game_shots.json")
-    shots = parse_game(summary).lsu_shots
+    shots = parse_game(summary, team_conf).lsu_shots
     box = box_score_totals(summary, LSU_ID)
     assert len(shots) == box["fga"]
     assert sum(s["made"] for s in shots) == box["fgm"]

@@ -1,1 +1,1 @@
-{"current_season":"2027","seasons":{"2027":{"games_processed":121,"games_unprocessed":1,"lsu_fga":506,"sec_excluded":0,"sec_fga":7269}},"updated_at":"2026-11-28T14:31:03Z"}
+{"current_season":"2027","seasons":{"2027":{"baselines":{"power":{"excluded":0,"fga":35882,"games":481,"label":"Power conferences","short":"Power avg"},"sec":{"excluded":0,"fga":7271,"games":121,"label":"SEC only","short":"SEC avg"}},"games_processed":481,"games_unprocessed":2,"lsu_fga":506}},"updated_at":"2026-11-28T15:13:31Z"}

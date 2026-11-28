@@ -1,9 +1,9 @@
 # LSU Shot Charts
 
-Shot charts for LSU men's basketball, showing where each player shoots and how efficient they are from each spot compared with the SEC average.
+Shot charts for LSU men's basketball, showing where each player shoots and how efficient they are from each spot compared with power-conference teams (or the SEC alone).
 
 - **Data:** a GitHub Actions job pulls play-by-play from ESPN every night during the season and commits it to `data/` as JSON.
-- **Site:** a static page in `site/`, published with GitHub Pages. The map has a hexagon for each area of the court: its size shows how often the player shoots from there, and its color shows points per shot compared with the SEC. An optional dot layer shows every shot, and a zone table gives the exact numbers.
+- **Site:** a static page in `site/`, published with GitHub Pages. The map has a hexagon for each area of the court: its size shows how often the player shoots from there, and its color shows points per shot compared with the baseline chosen in the "Compare with" menu: power conferences (the default) or SEC only. An optional dot layer shows every shot, and a zone table gives the exact numbers.
 
 ## Run the fetcher locally
 
@@ -15,7 +15,9 @@ python3 scripts/fetch.py                    # update the current season
 python3 scripts/fetch.py --season 2026      # backfill another season (2026 = 2025-26)
 ```
 
-ESPN names a season by the year it ends, so 2026-27 is `--season 2027`. Each run fetches only completed games that are new, failed last time, or finished in the last 3 days, which picks up ESPN's late corrections. A second run with nothing new changes no files.
+ESPN names a season by the year it ends, so 2026-27 is `--season 2027`. Each run reads the season's conference membership from ESPN's standings, collects the schedules of every baseline team, and fetches only completed games that are new, failed last time, finished in the last 3 days (to pick up ESPN's late corrections), or stored in an older format. A second run with nothing new changes no files.
+
+A full season is about 1,600 games: the first backfill takes about 10 minutes, and a typical nightly run takes 1–2 minutes. If the membership lookup for any conference fails, the run stops without changing anything.
 
 ## Data layout
 
@@ -23,13 +25,15 @@ ESPN names a season by the year it ends, so 2026-27 is `--season 2027`. Each run
 data/
   meta.json                   last update time, seasons, coverage counts
   <season>/
-    games.json                every completed game on an SEC team's schedule
-    games/<gameId>.json       per game: LSU shots + SEC shot counts per court cell
+    conferences.json          baseline conference membership used this season
+    games.json                every completed game on a baseline team's schedule
+    games/<gameId>.json       per game: LSU shots + shot counts per court cell, by conference
     lsu/shots.json            every LSU field-goal attempt (rebuilt from games/)
-    sec/cells.json            SEC baseline: [x, y, pa, fga, fgm, pts] per 1-ft cell
+    baseline/power.json       power-conference baseline: [x, y, pa, fga, fgm, pts] per 1-ft cell
+    baseline/sec.json         SEC-only baseline, same format
 ```
 
-Coordinates are ESPN's: integer feet, with `x` from 0 to 50 across the court (rim at 25) and `y` in feet from the rim toward half court. The SEC baseline covers every game played by the 16 SEC teams, LSU included, counting only SEC teams' shots.
+Coordinates are ESPN's: integer feet, with `x` from 0 to 50 across the court (rim at 25) and `y` in feet from the rim toward half court. The baseline covers every game played by the ACC, Big Ten, Big 12, SEC and Big East teams (79 in 2026-27), LSU included, counting only those teams' shots. 2-vs-3 comes from ESPN's `pointsAttempted`, falling back to `scoreValue` in the occasional game where ESPN reports 0 there.
 
 ## Automation
 

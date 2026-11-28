@@ -12,25 +12,15 @@ from zoneinfo import ZoneInfo
 
 LSU_ID = "99"
 
-# ESPN's `teams?groups=23` filter is ignored, so SEC team IDs are listed explicitly.
-SEC_TEAM_IDS = frozenset({
-    "333",   # Alabama
-    "8",     # Arkansas
-    "2",     # Auburn
-    "57",    # Florida
-    "61",    # Georgia
-    "96",    # Kentucky
-    "99",    # LSU
-    "145",   # Ole Miss
-    "344",   # Mississippi State
-    "142",   # Missouri
-    "201",   # Oklahoma
-    "2579",  # South Carolina
-    "2633",  # Tennessee
-    "251",   # Texas
-    "245",   # Texas A&M
-    "238",   # Vanderbilt
-})
+# Conferences whose teams make up the baseline, keyed by short id -> ESPN group id.
+# Membership is read from ESPN standings each season (see parse_standings).
+BASELINE_CONFERENCES = {
+    "ACC": 2,
+    "BE": 4,
+    "B10": 7,
+    "B12": 8,
+    "SEC": 23,
+}
 
 # The rim sits 5.25 ft in front of the baseline; the full court is 94 ft long.
 COORD_X_RANGE = (0, 50)
@@ -99,10 +89,32 @@ class GameResult:
     date: str
     teams: dict                      # team id -> {"abbr", "name", "home_away"}
     lsu_shots: list = field(default_factory=list)
-    cells: dict = field(default_factory=dict)   # "x,y,pa" -> [fga, fgm, pts]
-    sec_fga: int = 0
-    sec_excluded: int = 0
+    cells: dict = field(default_factory=dict)      # conf -> {"x,y,pa": [fga, fgm, pts]}
+    fga: dict = field(default_factory=dict)        # conf -> attempts
+    excluded: dict = field(default_factory=dict)   # conf -> attempts without a valid location
     has_plays: bool = True
+
+
+def parse_standings(standings: dict, conf: str) -> list[str]:
+    """Team ids listed in one conference's ESPN standings response."""
+    try:
+        entries = standings["standings"]["entries"]
+    except (KeyError, TypeError):
+        raise SourceFormatError(f"{conf} standings: missing field 'standings.entries'") from None
+    ids = []
+    for e in entries:
+        try:
+            ids.append(str(e["team"]["id"]))
+        except (KeyError, TypeError):
+            raise SourceFormatError(f"{conf} standings: missing field 'team.id'") from None
+    if not ids:
+        raise SourceFormatError(f"{conf} standings list no teams")
+    return sorted(set(ids), key=int)
+
+
+def team_conferences(membership: dict) -> dict:
+    """{conf: [team ids]} -> {team id: conf}."""
+    return {tid: conf for conf, ids in membership.items() for tid in ids}
 
 
 def _athlete_names(summary: dict) -> dict:
@@ -116,11 +128,22 @@ def _athlete_names(summary: dict) -> dict:
     return names
 
 
-def _is_fga(play: dict) -> bool:
-    return bool(play.get("shootingPlay")) and play.get("pointsAttempted") in (2, 3)
+def points_attempted(play: dict):
+    """2 or 3 for a field-goal attempt, otherwise None.
+
+    Uses `pointsAttempted`; some games report 0 there on every shot, and then
+    `scoreValue` (which carries the attempt's value on makes and misses) is used.
+    """
+    if not play.get("shootingPlay"):
+        return None
+    pa = play.get("pointsAttempted")
+    if not pa:
+        pa = play.get("scoreValue")
+    return pa if pa in (2, 3) else None
 
 
-def parse_game(summary: dict, sec_ids=SEC_TEAM_IDS, lsu_id: str = LSU_ID) -> GameResult:
+def parse_game(summary: dict, team_conf: dict, lsu_id: str = LSU_ID) -> GameResult:
+    """team_conf maps team id -> baseline conference; other teams are ignored."""
     comp = _require(summary, "header.competitions.0")
     game_id = str(_require(comp, "id"))
     neutral = bool(comp.get("neutralSite", False))
@@ -143,25 +166,27 @@ def parse_game(summary: dict, sec_ids=SEC_TEAM_IDS, lsu_id: str = LSU_ID) -> Gam
     opponent = next((t for tid, t in teams.items() if tid != lsu_id), None)
 
     for seq, play in enumerate(plays):
-        if not _is_fga(play):
+        pa = points_attempted(play)
+        if pa is None:
             continue
         team_id = str(_require(play, "team.id"))
-        pa = play["pointsAttempted"]
         made = bool(_require(play, "scoringPlay"))
         pts = int(_require(play, "scoreValue")) if made else 0
         coord = play.get("coordinate")
         has_coord = valid_coordinate(coord)
 
-        if team_id in sec_ids:
-            result.sec_fga += 1
+        conf = team_conf.get(team_id)
+        if conf is not None:
+            result.fga[conf] = result.fga.get(conf, 0) + 1
+            result.excluded.setdefault(conf, 0)
             if has_coord:
                 key = f"{int(coord['x'])},{int(coord['y'])},{pa}"
-                cell = result.cells.setdefault(key, [0, 0, 0])
+                cell = result.cells.setdefault(conf, {}).setdefault(key, [0, 0, 0])
                 cell[0] += 1
                 cell[1] += int(made)
                 cell[2] += pts
             else:
-                result.sec_excluded += 1
+                result.excluded[conf] += 1
 
         if team_id == lsu_id:
             participants = _require(play, "participants")

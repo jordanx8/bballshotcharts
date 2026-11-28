@@ -20,15 +20,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from shotdata.espn import (  # noqa: E402
+    BASELINE_CONFERENCES,
     LSU_ID,
-    SEC_TEAM_IDS,
     SourceFormatError,
     parse_game,
     parse_schedule,
+    parse_standings,
+    team_conferences,
 )
-from shotdata.store import SeasonStore, game_payload  # noqa: E402
+from shotdata.store import SeasonStore, game_payload, membership_hash  # noqa: E402
 
 BASE = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball"
+STANDINGS = "https://site.api.espn.com/apis/v2/sports/basketball/mens-college-basketball/standings"
 MIN_INTERVAL = 0.34          # about 3 requests per second
 REFETCH_DAYS = 3
 RETRIES = 4
@@ -73,14 +76,34 @@ def default_season(today: date) -> int:
     return today.year + 1 if today.month >= 7 else today.year
 
 
-def select_games(scheduled: dict, index: dict, today: date) -> list[str]:
+class MembershipError(Exception):
+    pass
+
+
+def fetch_membership(client: "Client", season: int) -> dict:
+    """{conf: [team ids]} for every baseline conference, or MembershipError."""
+    membership = {}
+    for conf, group in BASELINE_CONFERENCES.items():
+        try:
+            resp = client.get(f"{STANDINGS}?group={group}&season={season}")
+            membership[conf] = parse_standings(resp, conf)
+        except FetchError as e:
+            raise MembershipError(f"could not fetch {conf} standings: {e}") from None
+        except SourceFormatError as e:
+            raise MembershipError(str(e)) from None
+    return membership
+
+
+def select_games(scheduled: dict, index: dict, today: date, is_current=lambda gid: True) -> list[str]:
+    """Completed games that are new, failed last time, recent, or stored in an old format."""
     cutoff = (today - timedelta(days=REFETCH_DAYS)).isoformat()
     picks = []
     for gid, g in scheduled.items():
         if not g.completed:
             continue
         prior = index.get(gid)
-        if prior is None or not prior.get("processed") or g.date >= cutoff:
+        if (prior is None or not prior.get("processed") or g.date >= cutoff
+                or not is_current(gid)):
             picks.append(gid)
     return sorted(picks, key=lambda gid: (scheduled[gid].date, gid))
 
@@ -98,17 +121,31 @@ def main(argv=None) -> int:
     store = SeasonStore(args.data_dir, season)
     client = Client()
 
+    try:
+        membership = fetch_membership(client, season)
+    except MembershipError as e:
+        print(f"ERROR: {e}. No files were changed.", file=sys.stderr)
+        return 2
+    team_conf = team_conferences(membership)
+    mhash = membership_hash(membership)
+    print(f"season {season}: baseline teams " +
+          ", ".join(f"{c} {len(ids)}" for c, ids in membership.items()) +
+          f" = {len(team_conf)}")
+
     scheduled = {}
-    for team_id in sorted(SEC_TEAM_IDS, key=int):
+    for team_id in sorted(team_conf, key=int):
         sched = client.get(f"{BASE}/teams/{team_id}/schedule?season={season}")
         for g in parse_schedule(sched):
-            scheduled.setdefault(g.id, g)   # games between SEC teams appear twice
+            scheduled.setdefault(g.id, g)   # games between baseline teams appear twice
     index = store.game_index()
-    picks = select_games(scheduled, index, today)
+    picks = select_games(scheduled, index, today,
+                         is_current=lambda gid: store.is_current(gid, mhash))
 
     completed = sum(1 for g in scheduled.values() if g.completed)
-    print(f"season {season}: {len(scheduled)} games on SEC schedules, {completed} completed, "
-          f"{len(index)} already indexed, {len(picks)} to fetch")
+    upgrades = sum(1 for gid in picks if index.get(gid, {}).get("processed")
+                   and not store.is_current(gid, mhash))
+    print(f"{len(scheduled)} games on baseline schedules, {completed} completed, "
+          f"{len(index)} already indexed, {len(picks)} to fetch ({upgrades} format/membership upgrades)")
     if args.dry_run:
         lsu = sum(1 for gid in picks if LSU_ID in scheduled[gid].team_ids)
         print(f"dry run: would fetch {len(picks)} games ({lsu} LSU games); nothing written")
@@ -122,7 +159,7 @@ def main(argv=None) -> int:
                  "processed": False, "reason": None}
         try:
             summary = client.get(f"{BASE}/summary?event={gid}")
-            result = parse_game(summary)
+            result = parse_game(summary, team_conf)
         except FetchError as e:
             entry["reason"] = f"fetch failed: {e}"
         except SourceFormatError as e:
@@ -132,7 +169,7 @@ def main(argv=None) -> int:
         else:
             if result.has_plays:
                 entry["processed"] = True
-                payloads[gid] = game_payload(result)
+                payloads[gid] = game_payload(result, mhash)
             else:
                 entry["reason"] = "no plays"
         if not entry["processed"]:
@@ -142,10 +179,13 @@ def main(argv=None) -> int:
         if i % 25 == 0:
             print(f"  {i}/{len(picks)} games fetched")
 
-    outputs = store.build_outputs(index, payloads)
+    outputs = store.build_outputs(index, payloads, membership)
     written = store.write_outputs(outputs)
+    meta = json.loads((args.data_dir / "meta.json").read_text())["seasons"][str(season)]
     print(f"done: {len(payloads)} games processed, {failures} not processed, "
           f"{client.requests} requests, {len(written)} files changed")
+    for bid, b in meta["baselines"].items():
+        print(f"  baseline {bid}: {b['games']} games, {b['fga']} shots, {b['excluded']} without location")
     return 0
 
 

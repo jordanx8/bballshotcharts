@@ -12,6 +12,8 @@ const state = {
   cells: [],
   hexes: [],
   selected: [],
+  baseline: null,     // {id, label, short, cells, games, fga}
+  baselineCache: {},  // "season/id" -> baseline file
   pinned: null,       // tooltip target pinned by tap
 };
 
@@ -29,15 +31,36 @@ function showStatus(msg) {
   $("filters").hidden = true;
 }
 
+// Per-viewer conveniences; storage can be unavailable (private mode, blocked).
+function remember(key, value) {
+  try { localStorage.setItem(`lsu-shot-charts.${key}`, value); } catch { /* ignore */ }
+}
+function recall(key) {
+  try { return localStorage.getItem(`lsu-shot-charts.${key}`); } catch { return null; }
+}
+
+function baselineChoices(season) {
+  const b = (state.meta.seasons[season] || {}).baselines || {};
+  const ids = Object.keys(b).sort((x, y) => (x === "power" ? -1 : y === "power" ? 1 : x.localeCompare(y)));
+  return ids.map((id) => [id, b[id].label]);
+}
+
+async function loadBaseline(season, id) {
+  const key = `${season}/${id}`;
+  if (!state.baselineCache[key]) {
+    state.baselineCache[key] = await getJSON(`data/${season}/baseline/${id}.json`);
+  }
+  state.baseline = state.baselineCache[key];
+  state.cells = state.baseline.cells;
+}
+
 async function loadSeason(season) {
-  const [shots, cells] = await Promise.all([
-    getJSON(`data/${season}/lsu/shots.json`),
-    getJSON(`data/${season}/sec/cells.json`),
-  ]);
+  const shots = await getJSON(`data/${season}/lsu/shots.json`);
+  const choices = baselineChoices(season);
+  setOptions($("f-baseline"), choices, $("f-baseline").value || recall("baseline"));
+  await loadBaseline(season, $("f-baseline").value);
   state.season = season;
   state.shots = shots.shots;
-  state.cells = cells.cells;
-  state.secMeta = cells;
   buildFilterOptions();
 }
 
@@ -150,6 +173,14 @@ function setupSvg() {
   for (const k of document.querySelectorAll(".legend .key")) k.setAttribute("viewBox", `${-R} ${-R} ${2 * R} ${2 * R}`);
 }
 
+function renderFreshness() {
+  const updated = new Date(state.meta.updated_at);
+  const b = state.baseline;
+  $("freshness").textContent =
+    `Data updated ${updated.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}` +
+    ` · Compared with: ${b.label}, ${b.games} games, ${b.fga.toLocaleString()} shots`;
+}
+
 function render() {
   const f = currentFilters();
   const shots = applyFilters(state.shots, f);
@@ -158,6 +189,11 @@ function render() {
 
   const color = colorScale();
   paintRamp(color);
+  const short = state.baseline.short;
+  $("legend-title").textContent = `Color: points per shot vs ${short}`;
+  $("ramp-mid").textContent = short;
+  $("th-base").textContent = short;
+  renderFreshness();
 
   // Title and subtitle
   const playerOpt = $("f-player").selectedOptions[0];
@@ -282,14 +318,14 @@ function fillTooltip(target) {
     if (h.muted) {
       head.textContent = "Not enough shots to judge";
     } else {
-      head.textContent = `${fmtDelta(h.delta)} points per shot vs SEC`;
+      head.textContent = `${fmtDelta(h.delta)} points per shot vs ${state.baseline.short}`;
     }
     tt.append(
       head,
       row("Attempts here", `${h.made}/${h.count}`),
       row("Points per shot here", fmtPps(h.pps)),
       row("Smoothed, with nearby shots", fmtPps(h.ppsAdj)),
-      row("SEC points per shot", fmtPps(h.secPps)),
+      row(`${state.baseline.short} points per shot`, fmtPps(h.secPps)),
     );
   } else {
     const s = target.item.shot;
@@ -387,12 +423,6 @@ async function main() {
     return;
   }
 
-  const updated = new Date(state.meta.updated_at);
-  const sm = state.meta.seasons[state.season];
-  $("freshness").textContent =
-    `Data updated ${updated.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}` +
-    ` · SEC baseline: ${sm.games_processed} games, ${sm.sec_fga.toLocaleString()} shots`;
-
   $("status").hidden = true;
   $("content").hidden = false;
   setupSvg();
@@ -402,6 +432,15 @@ async function main() {
   for (const id of ["f-player", "f-game", "f-venue", "f-half", "f-assist", "f-dots"]) {
     $(id).addEventListener("change", render);
   }
+  $("f-baseline").addEventListener("change", async () => {
+    remember("baseline", $("f-baseline").value);
+    try {
+      await loadBaseline(state.season, $("f-baseline").value);
+      render();
+    } catch {
+      showStatus("Comparison data is unavailable right now. Please try again later.");
+    }
+  });
   $("f-season").addEventListener("change", async () => {
     try {
       await loadSeason($("f-season").value);

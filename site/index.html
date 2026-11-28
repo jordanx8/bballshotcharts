@@ -4,19 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LSU Shot Charts</title>
-  <meta name="description" content="Where LSU men's basketball players shoot, and how efficient they are from each spot compared with the SEC.">
+  <meta name="description" content="Where LSU men's basketball players shoot, and how efficient they are from each spot compared with other power-conference teams or the SEC.">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="page">
     <header class="page-head">
       <h1>LSU Shot Charts</h1>
-      <p class="subtitle">Where each player shoots, and points per shot from each spot compared with the SEC average.</p>
+      <p class="subtitle">Where each player shoots, and points per shot from each spot compared with other power-conference teams or the SEC.</p>
       <p class="freshness" id="freshness"></p>
     </header>
 
     <section class="filters" id="filters" aria-label="Filters">
       <label class="filter"><span>Season</span><select id="f-season"></select></label>
+      <label class="filter"><span>Compare with</span><select id="f-baseline"></select></label>
       <label class="filter"><span>Player</span><select id="f-player"></select></label>
       <label class="filter"><span>Game</span><select id="f-game"></select></label>
       <label class="filter"><span>Venue</span>
@@ -55,9 +56,9 @@
         </div>
         <div class="legend" id="legend" aria-label="Legend">
           <div class="legend-block">
-            <div class="legend-title">Color: points per shot vs SEC</div>
+            <div class="legend-title" id="legend-title">Color: points per shot vs the baseline</div>
             <div class="ramp" id="ramp"></div>
-            <div class="ramp-labels"><span>Below</span><span>SEC average</span><span>Above</span></div>
+            <div class="ramp-labels"><span>Below</span><span id="ramp-mid">Baseline</span><span>Above</span></div>
           </div>
           <div class="legend-block legend-keys">
             <div class="legend-item">
@@ -87,8 +88,8 @@
                 <th scope="col" class="num">FGA</th>
                 <th scope="col" class="num">FG%</th>
                 <th scope="col" class="num">PPS</th>
-                <th scope="col" class="num">SEC</th>
-                <th scope="col" class="num">vs SEC</th>
+                <th scope="col" class="num" id="th-base">Base</th>
+                <th scope="col" class="num">Diff</th>
               </tr>
             </thead>
             <tbody id="zone-body"></tbody>
