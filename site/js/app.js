@@ -1,9 +1,11 @@
 import { CONFIG, computeHexes, hexOf, hexPath, toCourt } from "./efficiency.js";
 import { VIEWBOX, drawCourt, el } from "./court.js";
-import { zoneTable } from "./zones.js";
+import { zoneAt, zoneTable } from "./zones.js";
+import { ZoneMap } from "./zonemap.js";
 
 const $ = (id) => document.getElementById(id);
-const THIN_ZONE = 10;
+const MIN_FGA_RANGE = [1, 50];
+const RATING_WORD = { good: "Above average", ok: "About average", bad: "Below average" };
 
 const state = {
   meta: null,
@@ -15,6 +17,8 @@ const state = {
   baseline: null,     // {id, label, short, cells, games, fga}
   baselineCache: {},  // "season/id" -> baseline file
   pinned: null,       // tooltip target pinned by tap
+  view: "hex",        // "hex" | "zones"
+  minFga: CONFIG.minZoneFga,
 };
 
 // ---------- data loading ----------
@@ -35,6 +39,12 @@ function showStatus(msg) {
 function remember(key, value) {
   try { localStorage.setItem(`lsu-shot-charts.${key}`, value); } catch { /* ignore */ }
 }
+function clampMin(v) {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return CONFIG.minZoneFga;
+  return Math.min(MIN_FGA_RANGE[1], Math.max(MIN_FGA_RANGE[0], n));
+}
+
 function recall(key) {
   try { return localStorage.getItem(`lsu-shot-charts.${key}`); } catch { return null; }
 }
@@ -68,6 +78,8 @@ async function loadSeason(season) {
 const fmtPps = (v) => (v == null ? "–" : v.toFixed(2));
 const fmtPct = (v) => (v == null ? "–" : `${Math.round(v * 100)}%`);
 const fmtDelta = (v) => (v == null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`);
+const fmtPct1 = (v) => (v == null ? "–" : `${(v * 100).toFixed(1)}%`);
+const fmtPts = (v) => (v == null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}`);
 const seasonLabel = (s) => `${Number(s) - 1}–${String(s).slice(2)}`;
 
 function fmtDate(iso) {
@@ -157,14 +169,18 @@ function paintRamp(color) {
 let svg;
 let hexLayer;
 let dotLayer;
+let zoneMap;
 
 function setupSvg() {
   svg = $("court");
   svg.setAttribute("viewBox", `${VIEWBOX.x} ${VIEWBOX.y} ${VIEWBOX.w} ${VIEWBOX.h}`);
   svg.replaceChildren();
-  drawCourt(svg);
+  const court = drawCourt(svg);
+  // Zones sit on the floor, under the court lines; hexes and dots go on top.
+  zoneMap = new ZoneMap(court, court.querySelector(".court-lines"));
   hexLayer = el("g", { class: "hexes" }, svg);
   dotLayer = el("g", { class: "dots" }, svg);
+  svg.appendChild(zoneMap.labels);   // zone numbers stay readable above the dots
 
   const R = CONFIG.hexRadius;
   document.querySelector(".key-small").setAttribute("d", hexPath(R * 0.45));
@@ -192,8 +208,16 @@ function render() {
   const short = state.baseline.short;
   $("legend-title").textContent = `Color: points per shot vs ${short}`;
   $("ramp-mid").textContent = short;
-  $("th-base").textContent = short;
+  $("th-base").textContent = `${short} FG%`;
+  $("zone-legend-title").textContent = `FG% vs ${short} in each zone`;
+  $("zone-legend-min").textContent = `Fewer than ${state.minFga} attempts`;
   renderFreshness();
+  const zonesView = state.view === "zones";
+  $("legend").hidden = zonesView;
+  $("legend-zones").hidden = !zonesView;
+  for (const b of document.querySelectorAll(".view-switch button")) {
+    b.setAttribute("aria-checked", String(b.dataset.view === state.view));
+  }
 
   // Title and subtitle
   const playerOpt = $("f-player").selectedOptions[0];
@@ -204,8 +228,14 @@ function render() {
     ? `${shots.length} attempts · ${fmtPct(made / shots.length)} FG · ${fmtPps(pts / shots.length)} points per shot · ${seasonLabel(state.season)}`
     : seasonLabel(state.season);
 
+  const table = zoneTable(shots, state.cells, state.minFga);
+
+  // Zones
+  zoneMap.show(zonesView && shots.length > 0);
+  if (zonesView) zoneMap.update(table.rows);
+
   // Hexes
-  state.hexes = computeHexes(shots, state.cells);
+  state.hexes = zonesView ? [] : computeHexes(shots, state.cells);
   const visible = state.hexes.filter((h) => h.cy <= 41.75);
   hexLayer.replaceChildren();
   for (const h of visible) {
@@ -220,7 +250,7 @@ function render() {
 
   // Dots
   const showDots = $("f-dots").checked;
-  document.querySelector(".dots-key").hidden = !showDots;
+  for (const k of document.querySelectorAll(".dots-key")) k.hidden = !showDots;
   dotLayer.replaceChildren();
   state.dots = [];
   if (showDots) {
@@ -241,26 +271,25 @@ function render() {
   }
 
   $("empty").hidden = shots.length > 0;
-  renderTable(shots, color);
+  renderTable(table);
 }
 
-function renderTable(shots, color) {
-  const t = zoneTable(shots, state.cells);
+function renderTable(t) {
   const body = $("zone-body");
   const cellsFor = (r, isTotal) => {
     const tr = document.createElement("tr");
-    if (!isTotal && r.fga < THIN_ZONE) tr.className = "thin";
+    if (!isTotal && r.fga < state.minFga) tr.className = "thin";
     const name = document.createElement("td");
     name.className = "zone-name";
-    if (!isTotal && r.delta != null && r.fga >= THIN_ZONE) {
+    if (!isTotal && r.rating !== "none") {
       const sw = document.createElement("span");
-      sw.className = "swatch";
-      sw.style.background = color(r.delta);
+      sw.className = `swatch rate-${r.rating}`;
+      sw.title = RATING_WORD[r.rating];
       name.appendChild(sw);
     }
     name.appendChild(document.createTextNode(r.label));
     tr.appendChild(name);
-    for (const v of [String(r.fga), fmtPct(r.fgPct), fmtPps(r.pps), fmtPps(r.secPps), fmtDelta(r.delta)]) {
+    for (const v of [`${r.fgm}/${r.fga}`, fmtPct1(r.fgPct), fmtPct1(r.baseFgPct), fmtPts(r.diff)]) {
       const td = document.createElement("td");
       td.className = "num";
       td.textContent = v;
@@ -291,6 +320,12 @@ function findTarget(evt) {
     }
     if (best) return { kind: "dot", item: best };
   }
+  if (state.view === "zones") {
+    if (!state.selected.length || p.y < -5.25 || p.y > 41.75 || Math.abs(p.x) > 25) return null;
+    const id = zoneAt(p.x, p.y);
+    const r = zoneMap.row(id);
+    return r ? { kind: "zone", item: { row: r, node: zoneMap.path(id) } } : null;
+  }
   const key = hexOf(p.x, p.y).key;
   const hex = state.hexes.find((h) => h.key === key);
   return hex ? { kind: "hex", item: hex } : null;
@@ -313,7 +348,22 @@ function fillTooltip(target) {
   tt.replaceChildren();
   const head = document.createElement("div");
   head.className = "tt-value";
-  if (target.kind === "hex") {
+  if (target.kind === "zone") {
+    const r = target.item.row;
+    const short = state.baseline.short;
+    head.textContent = r.label;
+    const rating = r.rating === "none"
+      ? (r.fga < state.minFga ? `Fewer than ${state.minFga} attempts` : "No baseline here")
+      : RATING_WORD[r.rating];
+    tt.append(
+      head,
+      row("Makes / attempts", `${r.fgm}/${r.fga}`),
+      row("FG%", fmtPct1(r.fgPct)),
+      row(`${short} FG%`, fmtPct1(r.baseFgPct)),
+      row("Difference", r.diff == null ? "–" : `${fmtPts(r.diff)} pts`),
+      row("Rating", rating),
+    );
+  } else if (target.kind === "hex") {
     const h = target.item;
     if (h.muted) {
       head.textContent = "Not enough shots to judge";
@@ -423,6 +473,10 @@ async function main() {
     return;
   }
 
+  state.view = recall("view") === "zones" ? "zones" : "hex";
+  state.minFga = clampMin(recall("minFga") ?? CONFIG.minZoneFga);
+  $("f-min").value = String(state.minFga);
+
   $("status").hidden = true;
   $("content").hidden = false;
   setupSvg();
@@ -432,6 +486,31 @@ async function main() {
   for (const id of ["f-player", "f-game", "f-venue", "f-half", "f-assist", "f-dots"]) {
     $(id).addEventListener("change", render);
   }
+  for (const b of document.querySelectorAll(".view-switch button")) {
+    b.addEventListener("click", () => {
+      state.view = b.dataset.view;
+      remember("view", state.view);
+      render();
+    });
+  }
+  const applyMin = () => {
+    const raw = $("f-min").value.trim();
+    // A blank or non-numeric entry keeps the current minimum.
+    const n = raw === "" || !Number.isFinite(Number(raw)) ? state.minFga : clampMin(raw);
+    $("f-min").value = String(n);
+    if (n !== state.minFga) {
+      state.minFga = n;
+      remember("minFga", String(n));
+      render();
+    }
+  };
+  $("f-min").addEventListener("change", applyMin);
+  $("f-min").addEventListener("blur", applyMin);
+  let resizeTimer;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (state.view === "zones") render(); }, 150);
+  });
   $("f-baseline").addEventListener("change", async () => {
     remember("baseline", $("f-baseline").value);
     try {

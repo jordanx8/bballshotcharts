@@ -39,6 +39,10 @@
           <option value="unassisted">Unassisted makes</option>
         </select>
       </label>
+      <label class="filter filter-min"><span>Min. attempts (zones)</span>
+        <input type="number" id="f-min" min="1" max="50" step="1" value="10" inputmode="numeric"
+          title="Zones with fewer attempts are shown gray, with no rating. The hex map's dashed outlines use their own threshold based on nearby shots.">
+      </label>
       <label class="toggle"><input type="checkbox" id="f-dots"> <span>Show every shot</span></label>
     </section>
 
@@ -47,12 +51,33 @@
     <div class="layout" id="content" hidden>
       <section class="chart-card" aria-label="Shot chart">
         <div class="chart-head">
-          <h2 id="chart-title">LSU</h2>
-          <p class="chart-sub" id="chart-sub"></p>
+          <div class="chart-titles">
+            <h2 id="chart-title">LSU</h2>
+            <p class="chart-sub" id="chart-sub"></p>
+          </div>
+          <div class="view-switch" role="radiogroup" aria-label="Chart view">
+            <button type="button" role="radio" data-view="hex" aria-checked="true">Hex map</button>
+            <button type="button" role="radio" data-view="zones" aria-checked="false">Zones</button>
+          </div>
         </div>
         <div class="court-wrap" id="court-wrap">
           <svg id="court" role="img" aria-labelledby="chart-title chart-sub"></svg>
           <div class="empty" id="empty" hidden>No shots match these filters.</div>
+        </div>
+        <div class="legend" id="legend-zones" aria-label="Zone legend" hidden>
+          <div class="legend-block">
+            <div class="legend-title" id="zone-legend-title">FG% vs the baseline in each zone</div>
+            <div class="rating-keys">
+              <span class="rating-key"><span class="swatch rate-good"></span>More than 3 pts above</span>
+              <span class="rating-key"><span class="swatch rate-ok"></span>Within 3 pts</span>
+              <span class="rating-key"><span class="swatch rate-bad"></span>More than 3 pts below</span>
+              <span class="rating-key"><span class="swatch rate-none"></span><span id="zone-legend-min">Fewer than 10 attempts</span></span>
+            </div>
+          </div>
+          <div class="legend-item dots-key">
+            <svg viewBox="-3 -3 6 6" class="key"><circle class="dot-make" r="1.1"/></svg><span>Make</span>
+            <svg viewBox="-3 -3 6 6" class="key"><path class="dot-miss" d="M-1,-1L1,1M1,-1L-1,1"/></svg><span>Miss</span>
+          </div>
         </div>
         <div class="legend" id="legend" aria-label="Legend">
           <div class="legend-block">
@@ -85,10 +110,9 @@
             <thead>
               <tr>
                 <th scope="col">Zone</th>
-                <th scope="col" class="num">FGA</th>
+                <th scope="col" class="num">FGM/FGA</th>
                 <th scope="col" class="num">FG%</th>
-                <th scope="col" class="num">PPS</th>
-                <th scope="col" class="num" id="th-base">Base</th>
+                <th scope="col" class="num" id="th-base">Base FG%</th>
                 <th scope="col" class="num">Diff</th>
               </tr>
             </thead>
@@ -96,7 +120,7 @@
             <tfoot id="zone-foot"></tfoot>
           </table>
         </div>
-        <p class="note">PPS = points per shot. Zones with fewer than 10 attempts are greyed out. Free throws aren't included. "Left" and "right" are as drawn on the court, with the basket at the top.</p>
+        <p class="note" id="table-note">Diff is the FG% difference in percentage points: green is more than 3 above the baseline, yellow within 3, red more than 3 below. Gray rows have fewer than the minimum attempts. Free throws aren't included. "Left" and "right" are as drawn on the court, with the basket at the top.</p>
       </section>
     </div>
 

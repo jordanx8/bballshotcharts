@@ -3,7 +3,10 @@
 Shot charts for LSU men's basketball, showing where each player shoots and how efficient they are from each spot compared with power-conference teams (or the SEC alone).
 
 - **Data:** a GitHub Actions job pulls play-by-play from ESPN every night during the season and commits it to `data/` as JSON.
-- **Site:** a static page in `site/`, published with GitHub Pages. The map has a hexagon for each area of the court: its size shows how often the player shoots from there, and its color shows points per shot compared with the baseline chosen in the "Compare with" menu: power conferences (the default) or SEC only. An optional dot layer shows every shot, and a zone table gives the exact numbers.
+- **Site:** a static page in `site/`, published with GitHub Pages, with two views of the same filtered shots. Both compare against the baseline chosen in the "Compare with" menu: power conferences (the default) or SEC only.
+  - **Hex map:** a hexagon for each area of the court. Its size shows how often the player shoots from there, and its color shows smoothed points per shot vs the baseline.
+  - **Zones:** ten zones (under 8 ft; 8–16 ft left/center/right; long 2; corner 3 left/right; above-the-break 3 left/center/right), each labelled with makes/attempts and FG%. Each zone is green when its FG% is more than 3 points above the baseline's FG% for that zone, yellow when within 3, and red when more than 3 below. Zones under the **Min. attempts** setting (default 10, adjustable from 1 to 50 and remembered in your browser) are gray, with their numbers still shown.
+  - An optional dot layer shows every shot in either view, and the zone table below the chart repeats the zone numbers.
 
 ## Run the fetcher locally
 

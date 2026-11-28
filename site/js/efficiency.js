@@ -12,6 +12,8 @@ export const CONFIG = {
   muteBelow: 8,      // weighted nearby shots below which a hex makes no claim
   saturateAt: 0.4,   // |Δ points per shot| where the color scale saturates
   sizeCapQuantile: 0.95,
+  ratingBandPts: 3,  // zone view: within ±3 FG% points of the baseline is "average"
+  minZoneFga: 10,    // default minimum attempts before a zone is rated
 };
 
 const SQRT3 = Math.sqrt(3);
