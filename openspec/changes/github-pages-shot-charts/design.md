@@ -49,7 +49,7 @@ data/
   <season>/                      e.g. 2027
     games.json                   game list: id, date, opponent, home/away, status, processed
     lsu/shots.json               every LSU FGA (one row per shot)
-    sec/games/<gameId>.json      per-game cell counts for SEC shooters
+    games/<gameId>.json          per-game LSU shots + cell counts for SEC shooters
     sec/cells.json               summed SEC baseline cells
 ```
 LSU shot rows contain: game id, date, opponent, home or away, half, clock, shooter id and name, assister id and name (nullable), x, y, `pointsAttempted`, made, points, shot type, and description text. LSU shots are included in the SEC baseline.
@@ -72,7 +72,7 @@ A data commit made with the default `GITHUB_TOKEN` does not trigger other workfl
 
 ### D6. Front end: plain HTML/JS with D3 from a CDN
 - A single page: `site/index.html`, plus ES modules for court drawing, binning/smoothing and UI.
-- D3 v7 and `d3-hexbin` are loaded from a pinned CDN URL, with no bundler.
+- D3 v7 is loaded from a pinned CDN URL, with no bundler. It's used for the Lab color interpolation. Hex binning is a small in-house module rather than `d3-hexbin`, so the math runs in Node tests without a CDN.
 - The page fetches `data/meta.json`, the season's `lsu/shots.json` and `sec/cells.json` at load.
 
 *Alternatives:* React or Svelte, a framework plus build step the page doesn't need; plain SVG without D3, which means hand-rolling hexbin and color scales.

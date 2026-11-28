@@ -98,8 +98,12 @@ The system SHALL run the data update automatically every night during the season
 - **THEN** all completed games for that season are processed and committed
 
 ### Requirement: Record data freshness
-The system SHALL record in the committed data the time of the last successful update, the seasons available and the excluded-attempts figures.
+The system SHALL record in the committed data the time of the last update that changed the data, the seasons available and the excluded-attempts figures.
 
-#### Scenario: After an update
-- **WHEN** an update run completes successfully
+#### Scenario: After an update with new data
+- **WHEN** an update run completes successfully and the data changed
 - **THEN** the metadata shows that run's completion time
+
+#### Scenario: After an update with nothing new
+- **WHEN** an update run completes and no data changed
+- **THEN** the metadata keeps its previous time, so nothing needs committing

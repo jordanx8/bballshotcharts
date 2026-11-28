@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LSU Shot Charts</title>
+  <meta name="description" content="Where LSU men's basketball players shoot, and how efficient they are from each spot compared with the SEC.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="page">
+    <header class="page-head">
+      <h1>LSU Shot Charts</h1>
+      <p class="subtitle">Where each player shoots, and points per shot from each spot compared with the SEC average.</p>
+      <p class="freshness" id="freshness"></p>
+    </header>
+
+    <section class="filters" id="filters" aria-label="Filters">
+      <label class="filter"><span>Season</span><select id="f-season"></select></label>
+      <label class="filter"><span>Player</span><select id="f-player"></select></label>
+      <label class="filter"><span>Game</span><select id="f-game"></select></label>
+      <label class="filter"><span>Venue</span>
+        <select id="f-venue">
+          <option value="">All</option><option value="home">Home</option>
+          <option value="away">Away</option><option value="neutral">Neutral</option>
+        </select>
+      </label>
+      <label class="filter"><span>Half</span>
+        <select id="f-half">
+          <option value="">Both</option><option value="1">1st half</option>
+          <option value="2">2nd half</option><option value="ot">Overtime</option>
+        </select>
+      </label>
+      <label class="filter"><span>Shots</span>
+        <select id="f-assist">
+          <option value="">All attempts</option>
+          <option value="assisted">Assisted makes</option>
+          <option value="unassisted">Unassisted makes</option>
+        </select>
+      </label>
+      <label class="toggle"><input type="checkbox" id="f-dots"> <span>Show every shot</span></label>
+    </section>
+
+    <div class="status" id="status" role="status" hidden></div>
+
+    <div class="layout" id="content" hidden>
+      <section class="chart-card" aria-label="Shot chart">
+        <div class="chart-head">
+          <h2 id="chart-title">LSU</h2>
+          <p class="chart-sub" id="chart-sub"></p>
+        </div>
+        <div class="court-wrap" id="court-wrap">
+          <svg id="court" role="img" aria-labelledby="chart-title chart-sub"></svg>
+          <div class="empty" id="empty" hidden>No shots match these filters.</div>
+        </div>
+        <div class="legend" id="legend" aria-label="Legend">
+          <div class="legend-block">
+            <div class="legend-title">Color: points per shot vs SEC</div>
+            <div class="ramp" id="ramp"></div>
+            <div class="ramp-labels"><span>Below</span><span>SEC average</span><span>Above</span></div>
+          </div>
+          <div class="legend-block legend-keys">
+            <div class="legend-item">
+              <svg viewBox="-3 -3 6 6" class="key"><path class="key-small" d=""/></svg>
+              <svg viewBox="-3 -3 6 6" class="key"><path class="key-big" d=""/></svg>
+              <span>Size: how many shots come from there</span>
+            </div>
+            <div class="legend-item">
+              <svg viewBox="-3 -3 6 6" class="key"><path class="key-muted" d=""/></svg>
+              <span>Outline: not enough shots to judge</span>
+            </div>
+            <div class="legend-item dots-key">
+              <svg viewBox="-3 -3 6 6" class="key"><circle class="dot-make" r="1.1"/></svg><span>Make</span>
+              <svg viewBox="-3 -3 6 6" class="key"><path class="dot-miss" d="M-1,-1L1,1M1,-1L-1,1"/></svg><span>Miss</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="table-card" aria-label="Zone table">
+        <h2>By zone</h2>
+        <div class="table-scroll">
+          <table class="zones">
+            <thead>
+              <tr>
+                <th scope="col">Zone</th>
+                <th scope="col" class="num">FGA</th>
+                <th scope="col" class="num">FG%</th>
+                <th scope="col" class="num">PPS</th>
+                <th scope="col" class="num">SEC</th>
+                <th scope="col" class="num">vs SEC</th>
+              </tr>
+            </thead>
+            <tbody id="zone-body"></tbody>
+            <tfoot id="zone-foot"></tfoot>
+          </table>
+        </div>
+        <p class="note">PPS = points per shot. Zones with fewer than 10 attempts are greyed out. Free throws aren't included. "Left" and "right" are as drawn on the court, with the basket at the top.</p>
+      </section>
+    </div>
+
+    <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
