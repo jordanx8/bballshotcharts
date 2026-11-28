@@ -89,9 +89,9 @@ class GameResult:
     date: str
     teams: dict                      # team id -> {"abbr", "name", "home_away"}
     lsu_shots: list = field(default_factory=list)
-    cells: dict = field(default_factory=dict)      # conf -> {"x,y,pa": [fga, fgm, pts]}
-    fga: dict = field(default_factory=dict)        # conf -> attempts
-    excluded: dict = field(default_factory=dict)   # conf -> attempts without a valid location
+    cells: dict = field(default_factory=dict)      # conf -> pos -> {"x,y,pa": [fga, fgm, pts]}
+    fga: dict = field(default_factory=dict)        # conf -> pos -> attempts
+    excluded: dict = field(default_factory=dict)   # conf -> pos -> attempts without a valid location
     has_plays: bool = True
 
 
@@ -117,15 +117,30 @@ def team_conferences(membership: dict) -> dict:
     return {tid: conf for conf, ids in membership.items() for tid in ids}
 
 
-def _athlete_names(summary: dict) -> dict:
-    names = {}
+POSITIONS = ("G", "F", "C")
+UNKNOWN_POSITION = "-"
+_POSITION_MAP = {"G": "G", "PG": "G", "SG": "G", "F": "F", "SF": "F", "PF": "F", "C": "C"}
+
+
+def normalize_position(abbr) -> str | None:
+    """ESPN position abbreviation -> "G", "F", "C", or None when unusable."""
+    if not isinstance(abbr, str):
+        return None
+    return _POSITION_MAP.get(abbr.strip().upper())
+
+
+def _athletes(summary: dict) -> tuple[dict, dict]:
+    """Box score athlete id -> display name, and id -> normalized position."""
+    names, positions = {}, {}
     for team in summary.get("boxscore", {}).get("players", []):
         for group in team.get("statistics", []):
             for a in group.get("athletes", []):
                 ath = a.get("athlete", {})
                 if "id" in ath:
-                    names[str(ath["id"])] = ath.get("displayName")
-    return names
+                    aid = str(ath["id"])
+                    names[aid] = ath.get("displayName")
+                    positions[aid] = normalize_position((ath.get("position") or {}).get("abbreviation"))
+    return names, positions
 
 
 def points_attempted(play: dict):
@@ -162,7 +177,7 @@ def parse_game(summary: dict, team_conf: dict, lsu_id: str = LSU_ID) -> GameResu
         result.has_plays = False
         return result
 
-    names = _athlete_names(summary)
+    names, positions = _athletes(summary)
     opponent = next((t for tid, t in teams.items() if tid != lsu_id), None)
 
     for seq, play in enumerate(plays):
@@ -175,18 +190,25 @@ def parse_game(summary: dict, team_conf: dict, lsu_id: str = LSU_ID) -> GameResu
         coord = play.get("coordinate")
         has_coord = valid_coordinate(coord)
 
+        participants = play.get("participants") or []
+        shooter = participants[0].get("athlete", {}).get("id") if participants else None
+        position = positions.get(str(shooter)) if shooter is not None else None
+
         conf = team_conf.get(team_id)
         if conf is not None:
-            result.fga[conf] = result.fga.get(conf, 0) + 1
-            result.excluded.setdefault(conf, 0)
+            pos = position or UNKNOWN_POSITION
+            fga = result.fga.setdefault(conf, {})
+            fga[pos] = fga.get(pos, 0) + 1
+            excl = result.excluded.setdefault(conf, {})
+            excl.setdefault(pos, 0)
             if has_coord:
                 key = f"{int(coord['x'])},{int(coord['y'])},{pa}"
-                cell = result.cells.setdefault(conf, {}).setdefault(key, [0, 0, 0])
+                cell = result.cells.setdefault(conf, {}).setdefault(pos, {}).setdefault(key, [0, 0, 0])
                 cell[0] += 1
                 cell[1] += int(made)
                 cell[2] += pts
             else:
-                result.excluded[conf] += 1
+                excl[pos] += 1
 
         if team_id == lsu_id:
             participants = _require(play, "participants")
@@ -204,6 +226,7 @@ def parse_game(summary: dict, team_conf: dict, lsu_id: str = LSU_ID) -> GameResu
                 "clock": _require(play, "clock.displayValue"),
                 "shooter_id": shooter_id,
                 "shooter": names.get(shooter_id),
+                "position": position,
                 "assister_id": assister_id,
                 "assister": names.get(assister_id) if assister_id else None,
                 "x": int(coord["x"]) if has_coord else None,

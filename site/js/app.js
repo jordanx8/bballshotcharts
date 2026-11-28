@@ -21,6 +21,7 @@ const state = {
   pinned: null,       // tooltip target pinned by tap
   view: "hex",        // "hex" | "zones" | "heat"
   minFga: CONFIG.minZoneFga,
+  samePos: false,     // compare a single player with same-position shooters
 };
 
 // ---------- data loading ----------
@@ -64,6 +65,34 @@ async function loadBaseline(season, id) {
   }
   state.baseline = state.baselineCache[key];
   state.cells = state.baseline.cells;
+}
+
+// A player's position: the most common one across their shots (null if unknown).
+function playerPosition(playerId) {
+  if (!playerId) return null;
+  const counts = {};
+  for (const s of state.shots) {
+    if (s.shooter_id === playerId && s.position) counts[s.position] = (counts[s.position] || 0) + 1;
+  }
+  const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return best ? best[0] : null;
+}
+
+// Baseline file for the current choices: "<compare with>" or "<compare with>-<g|f|c>".
+function wantedBaselineId() {
+  const base = $("f-baseline").value;
+  const pos = playerPosition($("f-player").value);
+  return state.samePos && pos ? `${base}-${pos.toLowerCase()}` : base;
+}
+
+async function refresh() {
+  try {
+    await loadBaseline(state.season, wantedBaselineId());
+  } catch {
+    showStatus("Comparison data is unavailable right now. Please try again later.");
+    return;
+  }
+  render();
 }
 
 async function loadSeason(season) {
@@ -218,6 +247,11 @@ function render() {
   renderFreshness();
   const zonesView = state.view === "zones";
   const heatView = state.view === "heat";
+  const pos = playerPosition(f.player);
+  $("samepos-wrap").hidden = !pos;
+  $("samepos-label").textContent = `Same position (${pos || "–"})`;
+  $("f-samepos").checked = state.samePos;
+  $("heat-samepos-note").hidden = !(pos && state.samePos);
   $("legend").hidden = state.view !== "hex";
   $("legend-zones").hidden = !zonesView;
   $("legend-heat").hidden = !heatView;
@@ -512,6 +546,7 @@ async function main() {
   const savedView = recall("view");
   state.view = ["hex", "zones", "heat"].includes(savedView) ? savedView : "hex";
   state.minFga = clampMin(recall("minFga") ?? CONFIG.minZoneFga);
+  state.samePos = recall("samePos") === "1";
   $("f-min").value = String(state.minFga);
 
   $("status").hidden = true;
@@ -520,9 +555,15 @@ async function main() {
   wireTooltip();
   render();
 
-  for (const id of ["f-player", "f-game", "f-venue", "f-half", "f-assist", "f-dots"]) {
+  for (const id of ["f-game", "f-venue", "f-half", "f-assist", "f-dots"]) {
     $(id).addEventListener("change", render);
   }
+  $("f-player").addEventListener("change", refresh);
+  $("f-samepos").addEventListener("change", () => {
+    state.samePos = $("f-samepos").checked;
+    remember("samePos", state.samePos ? "1" : "0");
+    refresh();
+  });
   for (const b of document.querySelectorAll(".view-switch button")) {
     b.addEventListener("click", () => {
       state.view = b.dataset.view;
@@ -548,19 +589,14 @@ async function main() {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => { if (state.view === "zones") render(); }, 150);
   });
-  $("f-baseline").addEventListener("change", async () => {
+  $("f-baseline").addEventListener("change", () => {
     remember("baseline", $("f-baseline").value);
-    try {
-      await loadBaseline(state.season, $("f-baseline").value);
-      render();
-    } catch {
-      showStatus("Comparison data is unavailable right now. Please try again later.");
-    }
+    refresh();
   });
   $("f-season").addEventListener("change", async () => {
     try {
       await loadSeason($("f-season").value);
-      render();
+      await refresh();
     } catch {
       showStatus("Shot data for that season is unavailable right now.");
     }

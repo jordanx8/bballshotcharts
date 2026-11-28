@@ -2,7 +2,7 @@ import copy
 
 import pytest
 
-from conftest import KANSAS, OPPONENT, relabel_team
+from conftest import KANSAS, OPPONENT, conf_cells, conf_fga, relabel_team
 from shotdata.espn import (
     LSU_ID,
     SourceFormatError,
@@ -71,8 +71,8 @@ def test_non_power_opponent_ignored(load_fixture, team_conf):
     counts = fga_by_team(summary)
     assert counts.get(OPPONENT), "fixture should include opponent shots"
     result = parse_game(summary, team_conf)
-    assert result.fga == {"SEC": counts[LSU_ID]}
-    assert sum(c[0] for c in result.cells["SEC"].values()) == counts[LSU_ID]
+    assert set(result.fga) == {"SEC"} and conf_fga(result.fga, "SEC") == counts[LSU_ID]
+    assert sum(c[0] for c in conf_cells(result.cells, "SEC").values()) == counts[LSU_ID]
 
 
 def test_cross_conference_game_splits_by_conference(load_fixture, team_conf):
@@ -81,16 +81,17 @@ def test_cross_conference_game_splits_by_conference(load_fixture, team_conf):
     small = relabel_team(load_fixture("lsu_game_small.json"), OPPONENT, KANSAS)
     counts = fga_by_team(small)
     result = parse_game(small, team_conf)
-    assert result.fga == {"SEC": counts[LSU_ID], "B12": counts[KANSAS]}
-    assert sum(c[0] for c in result.cells["B12"].values()) == counts[KANSAS]
+    assert set(result.fga) == {"SEC", "B12"}
+    assert conf_fga(result.fga, "SEC") == counts[LSU_ID] and conf_fga(result.fga, "B12") == counts[KANSAS]
+    assert sum(c[0] for c in conf_cells(result.cells, "B12").values()) == counts[KANSAS]
     assert all(s["opponent"] == "KU" for s in result.lsu_shots)
-    assert parse_game(summary, team_conf).fga["SEC"] > 0
+    assert conf_fga(parse_game(summary, team_conf).fga, "SEC") > 0
 
 
 def test_missing_and_sentinel_coordinates_excluded(load_fixture, team_conf):
     result = parse_game(load_fixture("game_missing_coords.json"), team_conf)
-    assert result.excluded["SEC"] == 2
-    assert sum(c[0] for c in result.cells["SEC"].values()) == result.fga["SEC"] - 2
+    assert conf_fga(result.excluded, "SEC") == 2
+    assert sum(c[0] for c in conf_cells(result.cells, "SEC").values()) == conf_fga(result.fga, "SEC") - 2
     no_coord = [s for s in result.lsu_shots if s["x"] is None]
     assert len(no_coord) == 2  # still recorded as LSU attempts, just without a location
 
@@ -172,3 +173,39 @@ def test_points_attempted_zero_falls_back_to_score_value(load_fixture, team_conf
     # Free throws (scoreValue 1) are still excluded.
     assert any(p.get("scoreValue") == 1 for p in zeroed["plays"])
     assert all(s["pa"] in (2, 3) for s in b.lsu_shots)
+
+
+from shotdata.espn import UNKNOWN_POSITION, normalize_position
+
+
+@pytest.mark.parametrize("abbr,pos", [
+    ("G", "G"), ("PG", "G"), ("SG", "G"), ("F", "F"), ("SF", "F"), ("PF", "F"),
+    ("C", "C"), ("c", "C"), ("NA", None), ("", None), (None, None), ("GF", None),
+])
+def test_normalize_position(abbr, pos):
+    assert normalize_position(abbr) == pos
+
+
+def test_lsu_shots_carry_positions(load_fixture, team_conf):
+    shots = parse_game(load_fixture("lsu_game_shots.json"), team_conf).lsu_shots
+    assert shots and all(s["position"] in ("G", "F", "C") for s in shots)
+    by_name = {s["shooter"]: s["position"] for s in shots}
+    assert by_name["Donovan Dent"] == "G"
+    assert by_name["Brice Dessert"] == "C"
+
+
+def test_shot_without_position_lands_under_unknown(load_fixture, team_conf):
+    summary = copy.deepcopy(load_fixture("lsu_game_shots.json"))
+    dent = None
+    for t in summary["boxscore"]["players"]:
+        for a in t["statistics"][0]["athletes"]:
+            if a["athlete"]["displayName"] == "Donovan Dent":
+                a["athlete"]["position"] = {"abbreviation": "NA"}
+                dent = a["athlete"]["id"]
+    result = parse_game(summary, team_conf)
+    dent_fga = sum(1 for s in result.lsu_shots if s["shooter_id"] == dent)
+    assert dent_fga > 0
+    assert result.fga["SEC"][UNKNOWN_POSITION] == dent_fga
+    assert all(s["position"] is None for s in result.lsu_shots if s["shooter_id"] == dent)
+    # Totals across positions are unchanged.
+    assert conf_fga(result.fga, "SEC") == len(result.lsu_shots)

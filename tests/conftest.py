@@ -50,3 +50,20 @@ def relabel_team(summary, old, new):
         if p.get("team", {}).get("id") == old:
             p["team"]["id"] = new
     return summary
+
+
+def conf_fga(counts, conf):
+    """Attempts for a conference summed across positions ({conf: {pos: n}})."""
+    return sum(counts.get(conf, {}).values())
+
+
+def conf_cells(cells, conf):
+    """A conference's cells merged across positions ({conf: {pos: {key: [a, m, p]}}})."""
+    out = {}
+    for by_key in cells.get(conf, {}).values():
+        for key, (a, m, p) in by_key.items():
+            t = out.setdefault(key, [0, 0, 0])
+            t[0] += a
+            t[1] += m
+            t[2] += p
+    return out

@@ -7,6 +7,7 @@ Shot charts for LSU men's basketball, showing where each player shoots and how e
   - **Hex:** a hexagon for each area of the court. Its size shows how often the player shoots from there, and its color shows smoothed points per shot vs the baseline.
   - **Zones:** ten zones (under 8 ft; 8–16 ft left/center/right; long 2; corner 3 left/right; above-the-break 3 left/center/right), each labelled with makes/attempts and FG%. Each zone is green when its FG% is more than 3 points above the baseline's FG% for that zone, yellow when within 3, and red when more than 3 below. Zones under the **Min. attempts** setting (default 10, adjustable from 1 to 50 and remembered in your browser) are gray, with their numbers still shown.
   - **Heat:** where the shots come from. A smoothed heatmap counts attempts at and around each spot (makes and misses alike) on a single-hue orange scale: darker where more shots were taken in light mode, brighter in dark mode. The legend is labelled in attempts and fits whatever is selected, and hovering or tapping a spot shows the exact attempts and makes within 3 ft. "Compare with" and Min. attempts don't affect this view.
+  - **Same position:** when a single player is selected, a "Same position (G/F/C)" toggle, off by default and remembered in your browser, switches the Hex and Zones comparisons to players at that position (guards, forwards or centers) from the conferences in "Compare with". A player's position is their most common ESPN listing (PG/SG count as guards, SF/PF as forwards). Every baseline label names the position while it's on. It doesn't affect Heat.
   - An optional dot layer shows every shot in any view, and the zone table below the chart repeats the zone numbers.
 
 ## Run the fetcher locally
@@ -31,10 +32,11 @@ data/
   <season>/
     conferences.json          baseline conference membership used this season
     games.json                every completed game on a baseline team's schedule
-    games/<gameId>.json       per game: LSU shots + shot counts per court cell, by conference
+    games/<gameId>.json       per game: LSU shots + shot counts per court cell, by conference and position
     lsu/shots.json            every LSU field-goal attempt (rebuilt from games/)
     baseline/power.json       power-conference baseline: [x, y, pa, fga, fgm, pts] per 1-ft cell
     baseline/sec.json         SEC-only baseline, same format
+    baseline/<id>-g|f|c.json  the same baselines limited to guards, forwards or centers
 ```
 
 Coordinates are ESPN's: integer feet, with `x` from 0 to 50 across the court (rim at 25) and `y` in feet from the rim toward half court. The baseline covers every game played by the ACC, Big Ten, Big 12, SEC and Big East teams (79 in 2026-27), LSU included, counting only those teams' shots. 2-vs-3 comes from ESPN's `pointsAttempted`, falling back to `scoreValue` in the occasional game where ESPN reports 0 there.

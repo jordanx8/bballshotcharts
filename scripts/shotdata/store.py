@@ -22,15 +22,16 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .espn import BASELINE_CONFERENCES, GameResult
+from .espn import BASELINE_CONFERENCES, POSITIONS, GameResult
 
-SCHEMA = 3
+SCHEMA = 4
 
 # Published baselines: id -> (label, short label, conferences summed).
 BASELINES = {
     "power": ("Power conferences", "Power avg", tuple(BASELINE_CONFERENCES)),
     "sec": ("SEC only", "SEC avg", ("SEC",)),
 }
+POSITION_NAMES = {"G": "guards", "F": "forwards", "C": "centers"}
 
 DELETE = object()   # marker in build_outputs: remove this path
 
@@ -95,41 +96,50 @@ class SeasonStore:
 
     # ---- building ------------------------------------------------------
     @staticmethod
-    def build_baselines(payloads: list[dict]) -> dict:
-        out = {}
-        for bid, (label, short, confs) in BASELINES.items():
-            totals: dict[str, list[int]] = {}
-            fga = excluded = games = 0
-            for p in payloads:
-                counted = False
-                for conf in confs:
-                    if conf not in p["fga"]:
+    def _sum_baseline(payloads: list[dict], confs, positions=None) -> dict:
+        """Sum cells for the given conferences; positions=None means all positions."""
+        totals: dict[str, list[int]] = {}
+        fga = excluded = games = 0
+        for p in payloads:
+            counted = False
+            for conf in confs:
+                by_pos = p["fga"].get(conf)
+                if not by_pos:
+                    continue
+                for pos, n in by_pos.items():
+                    if positions is not None and pos not in positions:
                         continue
-                    counted = True
-                    fga += p["fga"][conf]
-                    excluded += p["excluded"].get(conf, 0)
-                    for key, (a, m, pts) in p["cells"].get(conf, {}).items():
+                    counted = counted or n > 0
+                    fga += n
+                    excluded += p["excluded"].get(conf, {}).get(pos, 0)
+                    for key, (a, m, pts) in p["cells"].get(conf, {}).get(pos, {}).items():
                         t = totals.setdefault(key, [0, 0, 0])
                         t[0] += a
                         t[1] += m
                         t[2] += pts
-                games += counted
-            cells = []
-            for key, (a, m, pts) in totals.items():
-                x, y, pa = (int(v) for v in key.split(","))
-                cells.append([x, y, pa, a, m, pts])
-            cells.sort()
-            out[bid] = {
-                "id": bid,
-                "label": label,
-                "short": short,
-                "conferences": list(confs),
-                "columns": ["x", "y", "pa", "fga", "fgm", "pts"],
-                "cells": cells,
-                "games": games,
-                "fga": fga,
-                "excluded": excluded,
-            }
+            games += counted
+        cells = []
+        for key, (a, m, pts) in totals.items():
+            x, y, pa = (int(v) for v in key.split(","))
+            cells.append([x, y, pa, a, m, pts])
+        cells.sort()
+        return {"columns": ["x", "y", "pa", "fga", "fgm", "pts"], "cells": cells,
+                "games": games, "fga": fga, "excluded": excluded}
+
+    @classmethod
+    def build_baselines(cls, payloads: list[dict]) -> dict:
+        """{file id: baseline} for each baseline, all positions and per position."""
+        out = {}
+        for bid, (label, short, confs) in BASELINES.items():
+            out[bid] = {"id": bid, "label": label, "short": short, "conferences": list(confs),
+                        "position": None, **cls._sum_baseline(payloads, confs)}
+            for pos in POSITIONS:
+                name = POSITION_NAMES[pos]
+                out[f"{bid}-{pos.lower()}"] = {
+                    "id": f"{bid}-{pos.lower()}", "label": f"{label}, {name}", "short": f"{short}, {name}",
+                    "conferences": list(confs), "position": pos,
+                    **cls._sum_baseline(payloads, confs, {pos}),
+                }
         return out
 
     @staticmethod
@@ -173,8 +183,15 @@ class SeasonStore:
             "games_processed": sum(1 for g in games if g.get("processed")),
             "games_unprocessed": sum(1 for g in games if not g.get("processed")),
             "lsu_fga": len(lsu["shots"]),
-            "baselines": {bid: {k: b[k] for k in ("label", "short", "games", "fga", "excluded")}
-                          for bid, b in baselines.items()},
+            "baselines": {
+                bid: {
+                    **{k: baselines[bid][k] for k in ("label", "short", "games", "fga", "excluded")},
+                    "positions": {pos: {k: baselines[f"{bid}-{pos.lower()}"][k]
+                                        for k in ("label", "short", "games", "fga", "excluded")}
+                                  for pos in POSITIONS},
+                }
+                for bid in BASELINES
+            },
         }
         if meta.get("seasons", {}).get(self.season) != season_meta:
             changed = True

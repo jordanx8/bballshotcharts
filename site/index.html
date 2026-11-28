@@ -43,6 +43,9 @@
         <input type="number" id="f-min" min="1" max="50" step="1" value="10" inputmode="numeric"
           title="Zones with fewer attempts are shown gray, with no rating. The hex map's dashed outlines use their own threshold based on nearby shots.">
       </label>
+      <label class="toggle" id="samepos-wrap" hidden title="Compare this player with players at the same position (guards, forwards or centers) from the conferences in Compare with.">
+        <input type="checkbox" id="f-samepos"> <span id="samepos-label">Same position</span>
+      </label>
       <label class="toggle"><input type="checkbox" id="f-dots"> <span>Show every shot</span></label>
     </section>
 
@@ -85,6 +88,7 @@
             <div class="legend-title">Attempts at and around each spot</div>
             <div class="heat-steps" id="heat-steps"></div>
             <div class="heat-note">Makes and misses count the same. The scale fits the shots selected.</div>
+            <div class="heat-note" id="heat-samepos-note" hidden>Same position doesn't apply here: Heat shows attempts, not a comparison.</div>
           </div>
           <div class="legend-item dots-key">
             <svg viewBox="-3 -3 6 6" class="key"><circle class="dot-make" r="1.1"/></svg><span>Make</span>
