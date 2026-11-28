@@ -9,45 +9,17 @@
 </head>
 <body>
   <main class="page">
+    <nav class="site-nav" aria-label="Pages">
+      <a data-nav="index.html" href="index.html" aria-current="page">Shot charts</a>
+      <a data-nav="insights.html" href="insights.html">Insights</a>
+    </nav>
     <header class="page-head">
       <h1>LSU Shot Charts</h1>
       <p class="subtitle">Where each player shoots, and points per shot from each spot compared with Division I, power-conference or SEC players.</p>
       <p class="freshness" id="freshness"></p>
     </header>
 
-    <section class="filters" id="filters" aria-label="Filters">
-      <label class="filter"><span>Season</span><select id="f-season"></select></label>
-      <label class="filter"><span>Compare with</span><select id="f-baseline"></select></label>
-      <label class="filter"><span>Player</span><select id="f-player"></select></label>
-      <label class="filter"><span>Game</span><select id="f-game"></select></label>
-      <label class="filter"><span>Venue</span>
-        <select id="f-venue">
-          <option value="">All</option><option value="home">Home</option>
-          <option value="away">Away</option><option value="neutral">Neutral</option>
-        </select>
-      </label>
-      <label class="filter"><span>Half</span>
-        <select id="f-half">
-          <option value="">Both</option><option value="1">1st half</option>
-          <option value="2">2nd half</option><option value="ot">Overtime</option>
-        </select>
-      </label>
-      <label class="filter"><span>Shots</span>
-        <select id="f-assist">
-          <option value="">All attempts</option>
-          <option value="assisted">Assisted makes</option>
-          <option value="unassisted">Unassisted makes</option>
-        </select>
-      </label>
-      <label class="filter filter-min"><span>Min. attempts (zones)</span>
-        <input type="number" id="f-min" min="1" max="50" step="1" value="10" inputmode="numeric"
-          title="Zones with fewer attempts are shown gray, with no rating. The hex map's dashed outlines use their own threshold based on nearby shots.">
-      </label>
-      <label class="toggle" id="samepos-wrap" hidden title="Compare this player with players at the same position (guards, forwards or centers) from the conferences in Compare with.">
-        <input type="checkbox" id="f-samepos"> <span id="samepos-label">Same position</span>
-      </label>
-      <label class="toggle"><input type="checkbox" id="f-dots"> <span>Show every shot</span></label>
-    </section>
+    <section class="filters" id="filters" aria-label="Filters"></section>
 
     <div class="status" id="status" role="status" hidden></div>
 

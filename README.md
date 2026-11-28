@@ -9,6 +9,12 @@ Shot charts for LSU men's basketball, showing where each player shoots and how e
   - **Heat:** where the shots come from. A smoothed heatmap counts attempts at and around each spot (makes and misses alike) on a single-hue orange scale: darker where more shots were taken in light mode, brighter in dark mode. The legend is labelled in attempts and fits whatever is selected, and hovering or tapping a spot shows the exact attempts and makes within 3 ft. "Compare with" and Min. attempts don't affect this view.
   - **Same position:** when a single player is selected, a "Same position (G/F/C)" toggle, off by default and remembered in your browser, switches the Hex and Zones comparisons to players at that position (guards, forwards or centers) from the conferences in "Compare with". A player's position is their most common ESPN listing (PG/SG count as guards, SF/PF as forwards). Every baseline label names the position while it's on. It doesn't affect Heat.
   - An optional dot layer shows every shot in any view, and the zone table below the chart repeats the zone numbers.
+- **Insights page** (`site/insights.html`), linked from the shot charts page and back, with the same filters:
+  - **Shot quality vs shot making:** each shot's expected points is what the selected baseline scores on the same kind of attempt (2 or 3) from that spot, smoothed over about 2 ft. Per player it shows expected points per shot (shot selection), actual minus expected (shot making) and total points added, as a table and a quality-vs-making chart. Players under the **Min. attempts (players)** setting (default 20) are greyed and left off the chart.
+  - **Assist network:** top passer-to-scorer connections, a who-assisted-whom matrix, and each player's assists, points created and share of assisted makes. It uses every made shot; a selected player is highlighted rather than filtered out.
+  - **Play type and possession context:** LSU's points per possession (free throws included) by how the possession started: transition, half court after a stop, after an opponent's score, or the start of a half, plus possessions that included an offensive rebound. A second table shows points per shot by play type from ESPN's shot wording (dunk, layup, floater, catch-and-shoot 3, pull-up, and so on).
+  - **Lineups:** five-man units with offensive and defensive points per 100 possessions and net rating (units under the **Min. possessions** setting, default 25, are hidden), and each player's ratings on and off the floor. A selected player limits the units to those including them.
+- **Shareable links:** the season, "Compare with", Same position and filters are kept in the page address, so a copied link opens the same view on either page. Settings in the address override your saved preferences.
 
 ## Run the fetcher locally
 
@@ -34,6 +40,7 @@ data/
     games.json                every completed game on a Division I team's schedule
     games/<gameId>.json       per game: LSU shots + shot counts per court cell, by conference and position
     lsu/shots.json            every LSU field-goal attempt (rebuilt from games/)
+    lsu/possessions.json      every possession in LSU games, both teams, with LSU's five on the floor
     baseline/power.json       power-conference baseline: [x, y, pa, fga, fgm, pts] per 1-ft cell
     baseline/sec.json         SEC-only baseline, same format
     baseline/d1.json          all-Division I baseline, same format
@@ -74,3 +81,12 @@ python3 scripts/serve.py
 ```
 
 Then open http://localhost:8000. The script serves `site/` with `data/` mounted at `site/data/`, the same way the Pages deploy lays them out.
+
+## How possessions are counted
+
+Possessions are rebuilt from ESPN's play-by-play for LSU's games only (both teams). The full rules are in `openspec/changes/lsu-possessions/design.md` (D1–D2); in short:
+
+- A possession ends on a made field goal (after any and-one free throw), the last made free throw of a trip, a defensive rebound by the other team, a turnover, or the end of a half. An offensive rebound continues it.
+- **Transition** means the first shot, turnover or foul came within 8 seconds of a defensive rebound or steal.
+- Lineups start from the box-score starters and follow every "subbing in / subbing out" entry.
+- Every game's possession points must add up to both teams' final scores; a game that doesn't is withheld with a reason instead of being published.

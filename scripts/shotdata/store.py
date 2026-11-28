@@ -22,9 +22,9 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .espn import BASELINE_CONFERENCES, POSITIONS, POWER_CONFERENCES, GameResult
+from .espn import BASELINE_CONFERENCES, LSU_ID, POSITIONS, POWER_CONFERENCES, GameResult
 
-SCHEMA = 4
+SCHEMA = 5
 
 # Published baselines: id -> (label, short label, conferences summed; None = all).
 BASELINES = {
@@ -46,8 +46,9 @@ def membership_hash(membership: dict) -> str:
     return hashlib.sha256(canon.encode()).hexdigest()[:12]
 
 
-def game_payload(result: GameResult, membership: str) -> dict:
+def game_payload(result: GameResult, membership: str, lsu_possessions: list | None = None) -> dict:
     return {
+        "lsu_possessions": lsu_possessions,
         "schema": SCHEMA,
         "membership": membership,
         "game_id": result.game_id,
@@ -150,6 +151,21 @@ class SeasonStore:
         shots.sort(key=lambda s: (s["date"], s["game_id"], s["seq"]))
         return {"columns_note": "one row per LSU field-goal attempt", "shots": shots}
 
+    @staticmethod
+    def build_possessions(payloads: list[dict]) -> dict:
+        """Every possession in LSU games, with game fields for filtering."""
+        rows = []
+        for p in sorted(payloads, key=lambda p: (p["date"], p["game_id"])):
+            if not p.get("lsu_possessions"):
+                continue
+            lsu = p["teams"].get(LSU_ID)
+            home_away = lsu["home_away"] if lsu else None
+            opponent = next((t["abbr"] for tid, t in p["teams"].items() if tid != LSU_ID), None)
+            for r in p["lsu_possessions"]:
+                rows.append({"game_id": p["game_id"], "date": p["date"], "opponent": opponent,
+                             "home_away": home_away, **r})
+        return {"columns_note": "one row per possession in LSU games (team LSU or OPP)", "possessions": rows}
+
     def build_outputs(self, index: dict, new_payloads: dict, membership: dict,
                       now: datetime | None = None, groups: dict | None = None) -> dict:
         """Return {path: text or DELETE} for everything this season's state should produce."""
@@ -171,6 +187,8 @@ class SeasonStore:
         lsu = self.build_lsu(payloads)
         baselines = self.build_baselines(payloads)
         outputs[self.season_dir / "lsu" / "shots.json"] = dumps(lsu)
+        poss = self.build_possessions(payloads)
+        outputs[self.season_dir / "lsu" / "possessions.json"] = dumps(poss)
         for bid, b in baselines.items():
             outputs[self.season_dir / "baseline" / f"{bid}.json"] = dumps(b)
 
@@ -186,6 +204,7 @@ class SeasonStore:
             "games_processed": sum(1 for g in games if g.get("processed")),
             "games_unprocessed": sum(1 for g in games if not g.get("processed")),
             "lsu_fga": len(lsu["shots"]),
+            "lsu_possessions": sum(1 for r in poss["possessions"] if r["team"] == "LSU"),
             "baselines": {
                 bid: {
                     **{k: baselines[bid][k] for k in ("label", "short", "games", "fga", "excluded")},

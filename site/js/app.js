@@ -4,6 +4,7 @@ import { zoneAt, zoneTable } from "./zones.js";
 import { ZoneMap } from "./zonemap.js";
 import { HeatMap } from "./heatmap.js";
 import { attemptsNear } from "./heat.js";
+import { Selection, applyFilters, fmtDate, recall, remember, seasonLabel } from "./data.js";
 
 const $ = (id) => document.getElementById(id);
 const MIN_FGA_RANGE = [1, 50];
@@ -17,19 +18,11 @@ const state = {
   hexes: [],
   selected: [],
   baseline: null,     // {id, label, short, cells, games, fga}
-  baselineCache: {},  // "season/id" -> baseline file
   pinned: null,       // tooltip target pinned by tap
   view: "hex",        // "hex" | "zones" | "heat"
   minFga: CONFIG.minZoneFga,
   samePos: false,     // compare a single player with same-position shooters
 };
-
-// ---------- data loading ----------
-async function getJSON(path) {
-  const res = await fetch(path, { cache: "no-cache" });
-  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
-  return res.json();
-}
 
 function showStatus(msg) {
   $("status").textContent = msg;
@@ -38,71 +31,10 @@ function showStatus(msg) {
   $("filters").hidden = true;
 }
 
-// Per-viewer conveniences; storage can be unavailable (private mode, blocked).
-function remember(key, value) {
-  try { localStorage.setItem(`lsu-shot-charts.${key}`, value); } catch { /* ignore */ }
-}
 function clampMin(v) {
   const n = Math.round(Number(v));
   if (!Number.isFinite(n)) return CONFIG.minZoneFga;
   return Math.min(MIN_FGA_RANGE[1], Math.max(MIN_FGA_RANGE[0], n));
-}
-
-function recall(key) {
-  try { return localStorage.getItem(`lsu-shot-charts.${key}`); } catch { return null; }
-}
-
-function baselineChoices(season) {
-  const b = (state.meta.seasons[season] || {}).baselines || {};
-  const ids = Object.keys(b).sort((x, y) => (x === "power" ? -1 : y === "power" ? 1 : x.localeCompare(y)));
-  return ids.map((id) => [id, b[id].label]);
-}
-
-async function loadBaseline(season, id) {
-  const key = `${season}/${id}`;
-  if (!state.baselineCache[key]) {
-    state.baselineCache[key] = await getJSON(`data/${season}/baseline/${id}.json`);
-  }
-  state.baseline = state.baselineCache[key];
-  state.cells = state.baseline.cells;
-}
-
-// A player's position: the most common one across their shots (null if unknown).
-function playerPosition(playerId) {
-  if (!playerId) return null;
-  const counts = {};
-  for (const s of state.shots) {
-    if (s.shooter_id === playerId && s.position) counts[s.position] = (counts[s.position] || 0) + 1;
-  }
-  const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-  return best ? best[0] : null;
-}
-
-// Baseline file for the current choices: "<compare with>" or "<compare with>-<g|f|c>".
-function wantedBaselineId() {
-  const base = $("f-baseline").value;
-  const pos = playerPosition($("f-player").value);
-  return state.samePos && pos ? `${base}-${pos.toLowerCase()}` : base;
-}
-
-async function refresh() {
-  try {
-    await loadBaseline(state.season, wantedBaselineId());
-  } catch {
-    showStatus("Comparison data is unavailable right now. Please try again later.");
-    return;
-  }
-  render();
-}
-
-async function loadSeason(season) {
-  const shots = await getJSON(`data/${season}/lsu/shots.json`);
-  const choices = baselineChoices(season);
-  setOptions($("f-baseline"), choices, $("f-baseline").value || recall("baseline"));
-  await loadBaseline(season, $("f-baseline").value);
-  state.season = season;
-  state.shots = shots.shots;
-  buildFilterOptions();
 }
 
 // ---------- formatting ----------
@@ -111,69 +43,9 @@ const fmtPct = (v) => (v == null ? "–" : `${Math.round(v * 100)}%`);
 const fmtDelta = (v) => (v == null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`);
 const fmtPct1 = (v) => (v == null ? "–" : `${(v * 100).toFixed(1)}%`);
 const fmtPts = (v) => (v == null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}`);
-const seasonLabel = (s) => `${Number(s) - 1}–${String(s).slice(2)}`;
-
-function fmtDate(iso) {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-}
 
 function halfLabel(h) {
   return h === 1 ? "1st half" : h === 2 ? "2nd half" : `OT${h > 3 ? h - 2 : ""}`;
-}
-
-// ---------- filters ----------
-function setOptions(select, options, keep) {
-  select.replaceChildren(...options.map(([value, label]) => {
-    const o = document.createElement("option");
-    o.value = value;
-    o.textContent = label;
-    return o;
-  }));
-  if (keep != null && options.some(([v]) => v === keep)) select.value = keep;
-}
-
-function buildFilterOptions() {
-  const byPlayer = new Map();
-  for (const s of state.shots) {
-    const p = byPlayer.get(s.shooter_id) || { name: s.shooter || "Unknown", n: 0 };
-    p.n += 1;
-    byPlayer.set(s.shooter_id, p);
-  }
-  const players = [...byPlayer.entries()].sort((a, b) => b[1].n - a[1].n);
-  setOptions($("f-player"), [["", "Whole team"], ...players.map(([id, p]) => [id, `${p.name} (${p.n})`])],
-    $("f-player").value);
-
-  const games = new Map();
-  for (const s of state.shots) {
-    if (!games.has(s.game_id)) games.set(s.game_id, s);
-  }
-  const gameOpts = [...games.values()]
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((s) => [s.game_id, `${fmtDate(s.date)} ${s.home_away === "away" ? "at" : "vs"} ${s.opponent}`]);
-  setOptions($("f-game"), [["", "All games"], ...gameOpts], $("f-game").value);
-}
-
-function currentFilters() {
-  return {
-    player: $("f-player").value,
-    game: $("f-game").value,
-    venue: $("f-venue").value,
-    half: $("f-half").value,
-    assist: $("f-assist").value,
-  };
-}
-
-function applyFilters(shots, f) {
-  return shots.filter((s) => {
-    if (f.player && s.shooter_id !== f.player) return false;
-    if (f.game && s.game_id !== f.game) return false;
-    if (f.venue && s.home_away !== f.venue) return false;
-    if (f.half === "ot" ? s.half <= 2 : f.half && s.half !== Number(f.half)) return false;
-    if (f.assist === "assisted" && !(s.made && s.assister_id)) return false;
-    if (f.assist === "unassisted" && !(s.made && !s.assister_id)) return false;
-    return true;
-  });
 }
 
 // ---------- color ----------
@@ -222,16 +94,10 @@ function setupSvg() {
   for (const k of document.querySelectorAll(".legend .key")) k.setAttribute("viewBox", `${-R} ${-R} ${2 * R} ${2 * R}`);
 }
 
-function renderFreshness() {
-  const updated = new Date(state.meta.updated_at);
-  const b = state.baseline;
-  $("freshness").textContent =
-    `Data updated ${updated.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}` +
-    ` · Compared with: ${b.label}, ${b.games.toLocaleString()} games, ${b.fga.toLocaleString()} shots`;
-}
+let sel;
 
 function render() {
-  const f = currentFilters();
+  const f = sel.filters();
   const shots = applyFilters(state.shots, f);
   state.selected = shots;
   hideTooltip(true);
@@ -244,13 +110,10 @@ function render() {
   $("th-base").textContent = `${short} FG%`;
   $("zone-legend-title").textContent = `FG% vs ${short} in each zone`;
   $("zone-legend-min").textContent = `Fewer than ${state.minFga} attempts`;
-  renderFreshness();
+  $("freshness").textContent = sel.freshness();
   const zonesView = state.view === "zones";
   const heatView = state.view === "heat";
-  const pos = playerPosition(f.player);
-  $("samepos-wrap").hidden = !pos;
-  $("samepos-label").textContent = `Same position (${pos || "–"})`;
-  $("f-samepos").checked = state.samePos;
+  const pos = sel.syncSamePos();
   $("heat-samepos-note").hidden = !(pos && state.samePos);
   $("legend").hidden = state.view !== "hex";
   $("legend-zones").hidden = !zonesView;
@@ -518,26 +381,22 @@ function wireTooltip() {
 }
 
 // ---------- boot ----------
+const CHART_EXTRAS = `
+  <label class="filter filter-min"><span>Min. attempts (zones)</span>
+    <input type="number" id="f-min" min="1" max="50" step="1" value="10" inputmode="numeric"
+      title="Zones with fewer attempts are shown gray, with no rating. The hex map's dashed outlines use their own threshold based on nearby shots.">
+  </label>
+  <!--samepos-->
+  <label class="toggle"><input type="checkbox" id="f-dots"> <span>Show every shot</span></label>`;
+
 async function main() {
   if (typeof d3 === "undefined") {
     showStatus("The chart library couldn't load. Check your connection and refresh the page.");
     return;
   }
+  sel = new Selection(state, { container: $("filters"), extras: CHART_EXTRAS, onChange: render, onError: showStatus });
   try {
-    state.meta = await getJSON("data/meta.json");
-  } catch {
-    showStatus("Shot data is unavailable right now. Please try again later.");
-    return;
-  }
-  const seasons = Object.keys(state.meta.seasons || {}).sort((a, b) => b - a);
-  if (!seasons.length) {
-    showStatus("No seasons have been loaded yet.");
-    return;
-  }
-  setOptions($("f-season"), seasons.map((s) => [s, seasonLabel(s)]), state.meta.current_season);
-
-  try {
-    await loadSeason($("f-season").value);
+    await sel.init();
   } catch {
     showStatus("Shot data is unavailable right now. Please try again later.");
     return;
@@ -546,24 +405,15 @@ async function main() {
   const savedView = recall("view");
   state.view = ["hex", "zones", "heat"].includes(savedView) ? savedView : "hex";
   state.minFga = clampMin(recall("minFga") ?? CONFIG.minZoneFga);
-  state.samePos = recall("samePos") === "1";
   $("f-min").value = String(state.minFga);
 
   $("status").hidden = true;
   $("content").hidden = false;
   setupSvg();
   wireTooltip();
-  render();
+  sel.changed();
 
-  for (const id of ["f-game", "f-venue", "f-half", "f-assist", "f-dots"]) {
-    $(id).addEventListener("change", render);
-  }
-  $("f-player").addEventListener("change", refresh);
-  $("f-samepos").addEventListener("change", () => {
-    state.samePos = $("f-samepos").checked;
-    remember("samePos", state.samePos ? "1" : "0");
-    refresh();
-  });
+  $("f-dots").addEventListener("change", render);
   for (const b of document.querySelectorAll(".view-switch button")) {
     b.addEventListener("click", () => {
       state.view = b.dataset.view;
@@ -588,18 +438,6 @@ async function main() {
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => { if (state.view === "zones") render(); }, 150);
-  });
-  $("f-baseline").addEventListener("change", () => {
-    remember("baseline", $("f-baseline").value);
-    refresh();
-  });
-  $("f-season").addEventListener("change", async () => {
-    try {
-      await loadSeason($("f-season").value);
-      await refresh();
-    } catch {
-      showStatus("Shot data for that season is unavailable right now.");
-    }
   });
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
 }

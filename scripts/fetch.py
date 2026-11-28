@@ -28,6 +28,7 @@ from shotdata.espn import (  # noqa: E402
     parse_d1_standings,
     team_conferences,
 )
+from shotdata.possessions import build_possessions, final_scores, reconcile, records  # noqa: E402
 from shotdata.store import SeasonStore, game_payload, membership_hash  # noqa: E402
 
 BASE = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball"
@@ -92,6 +93,29 @@ def fetch_membership(client: "Client", season: int) -> tuple[dict, dict]:
         raise MembershipError(str(e)) from None
 
 
+def process_game(summary: dict, team_conf: dict, mhash: str):
+    """Parse one game. Returns (payload or None, reason or None, flagged lineups).
+
+    LSU games also get their possessions rebuilt; a game whose possession points
+    don't match the final score is withheld instead of published.
+    """
+    result = parse_game(summary, team_conf)
+    if not result.has_plays:
+        return None, "no plays", 0
+    possessions = None
+    flagged = 0
+    if LSU_ID in result.teams:
+        game = build_possessions(summary, LSU_ID)
+        reason = reconcile(game, final_scores(summary))
+        if reason:
+            return None, reason, 0
+        for shot in result.lsu_shots:
+            shot["possession"] = game.play_possession.get(shot["seq"])
+        possessions = records(game, LSU_ID)
+        flagged = game.flagged
+    return game_payload(result, mhash, possessions), None, flagged
+
+
 def select_games(scheduled: dict, index: dict, today: date, is_current=lambda gid: True) -> list[str]:
     """Completed games that are new, failed last time, recent, or stored in an old format."""
     cutoff = (today - timedelta(days=REFETCH_DAYS)).isoformat()
@@ -150,13 +174,14 @@ def main(argv=None) -> int:
 
     payloads = {}
     failures = 0
+    flagged_total = 0
     for i, gid in enumerate(picks, 1):
         g = scheduled[gid]
         entry = {"id": gid, "date": g.date, "team_ids": sorted(g.team_ids),
                  "processed": False, "reason": None}
         try:
             summary = client.get(f"{BASE}/summary?event={gid}")
-            result = parse_game(summary, team_conf)
+            payload, reason, flagged = process_game(summary, team_conf, mhash)
         except FetchError as e:
             entry["reason"] = f"fetch failed: {e}"
         except SourceFormatError as e:
@@ -164,11 +189,12 @@ def main(argv=None) -> int:
                   file=sys.stderr)
             return 2
         else:
-            if result.has_plays:
+            if payload is not None:
                 entry["processed"] = True
-                payloads[gid] = game_payload(result, mhash)
+                payloads[gid] = payload
+                flagged_total += flagged
             else:
-                entry["reason"] = "no plays"
+                entry["reason"] = reason
         if not entry["processed"]:
             failures += 1
             print(f"  game {gid} ({g.date}) not processed: {entry['reason']}")
@@ -181,6 +207,8 @@ def main(argv=None) -> int:
     meta = json.loads((args.data_dir / "meta.json").read_text())["seasons"][str(season)]
     print(f"done: {len(payloads)} games processed, {failures} not processed, "
           f"{client.requests} requests, {len(written)} files changed")
+    print(f"  LSU possessions: {meta.get('lsu_possessions', 0)} "
+          f"({flagged_total} without five LSU players on the floor in games fetched this run)")
     for bid, b in meta["baselines"].items():
         print(f"  baseline {bid}: {b['games']} games, {b['fga']} shots, {b['excluded']} without location")
     return 0

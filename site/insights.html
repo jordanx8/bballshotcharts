@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LSU Insights</title>
+  <meta name="description" content="Shot quality, assists, possessions and lineups for LSU men's basketball.">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="page">
+    <nav class="site-nav" aria-label="Pages">
+      <a data-nav="index.html" href="index.html">Shot charts</a>
+      <a data-nav="insights.html" href="insights.html" aria-current="page">Insights</a>
+    </nav>
+    <header class="page-head">
+      <h1>LSU Insights</h1>
+      <p class="subtitle">Who takes good shots and makes them, who creates for whom, which possessions work, and which lineups win.</p>
+      <p class="freshness" id="freshness"></p>
+    </header>
+
+    <section class="filters" id="filters" aria-label="Filters"></section>
+
+    <div class="status" id="status" role="status" hidden></div>
+
+    <div class="insights" id="content" hidden>
+      <section class="card" aria-labelledby="q-title">
+        <div class="card-head">
+          <div>
+            <h2 id="q-title">Shot quality vs shot making</h2>
+            <p class="card-sub" id="q-sub"></p>
+          </div>
+          <label class="filter filter-min"><span>Min. attempts (players)</span>
+            <input type="number" id="q-min" min="1" max="200" step="1" value="20" inputmode="numeric">
+          </label>
+        </div>
+        <p class="explain">
+          <strong>Expected</strong> is what the baseline scores, per shot, on the same kind of attempt from the same spots.
+          It measures shot selection. <strong>Making</strong> is actual minus expected, and <strong>points added</strong>
+          is that difference over all of a player's shots.
+        </p>
+        <div class="scatter-wrap">
+          <svg id="q-scatter" role="img" aria-labelledby="q-title q-sub"></svg>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table" id="q-table">
+            <thead><tr>
+              <th scope="col" data-key="name">Player</th>
+              <th scope="col" class="num" data-key="fga">FGA</th>
+              <th scope="col" class="num" data-key="pps">PPS</th>
+              <th scope="col" class="num" data-key="xpps">Expected</th>
+              <th scope="col" class="num" data-key="making">Making</th>
+              <th scope="col" class="num" data-key="added">Pts added</th>
+            </tr></thead>
+            <tbody></tbody>
+            <tfoot></tfoot>
+          </table>
+        </div>
+        <p class="note" id="q-note"></p>
+      </section>
+
+      <section class="card" aria-labelledby="a-title">
+        <div class="card-head">
+          <div>
+            <h2 id="a-title">Assist network</h2>
+            <p class="card-sub" id="a-sub"></p>
+          </div>
+        </div>
+        <p class="note" id="a-filter-note" hidden>The Shots filter doesn't apply here: the network uses every made shot.</p>
+        <h3>Top connections</h3>
+        <ol class="connections" id="a-top"></ol>
+        <h3>Who assisted whom</h3>
+        <p class="explain">Rows are passers, columns are scorers. Each cell shows assisted makes and the points they produced.</p>
+        <div class="table-scroll">
+          <table class="data-table matrix" id="a-matrix"></table>
+        </div>
+        <h3>By player</h3>
+        <div class="table-scroll">
+          <table class="data-table" id="a-players">
+            <thead><tr>
+              <th scope="col">Player</th>
+              <th scope="col" class="num">Assists</th>
+              <th scope="col" class="num">Pts created</th>
+              <th scope="col" class="num">Made FG</th>
+              <th scope="col" class="num">Assisted</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="p-title">
+        <div class="card-head">
+          <div>
+            <h2 id="p-title">Play type and possession context</h2>
+            <p class="card-sub" id="p-sub"></p>
+          </div>
+        </div>
+        <h3>How possessions started</h3>
+        <p class="explain">Points per possession (PPP) count every point, free throws included. <strong>Transition</strong> means the first shot, turnover or foul came within 8 seconds of a defensive rebound or steal.</p>
+        <div class="table-scroll">
+          <table class="data-table" id="p-context">
+            <thead><tr>
+              <th scope="col">Context</th>
+              <th scope="col" class="num">Poss</th>
+              <th scope="col" class="num">Share</th>
+              <th scope="col" class="num">PPP</th>
+              <th scope="col" class="num">TO rate</th>
+            </tr></thead>
+            <tbody></tbody>
+            <tfoot></tfoot>
+          </table>
+        </div>
+        <h3>By play type</h3>
+        <p class="explain">From ESPN's wording for each shot. Points per shot (PPS); play types with fewer than 10 attempts are greyed.</p>
+        <div class="table-scroll">
+          <table class="data-table" id="p-types">
+            <thead><tr>
+              <th scope="col">Play type</th>
+              <th scope="col" class="num">FGA</th>
+              <th scope="col" class="num">Share</th>
+              <th scope="col" class="num">FG%</th>
+              <th scope="col" class="num">PPS</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="l-title">
+        <div class="card-head">
+          <div>
+            <h2 id="l-title">Lineups</h2>
+            <p class="card-sub" id="l-sub"></p>
+          </div>
+          <label class="filter filter-min"><span>Min. possessions (lineups)</span>
+            <input type="number" id="l-min" min="1" max="500" step="1" value="25" inputmode="numeric">
+          </label>
+        </div>
+        <p class="note" id="l-filter-note" hidden>The Shots filter doesn't apply to possessions.</p>
+        <p class="explain">Ratings are points per 100 possessions: <strong>ORtg</strong> scored by LSU, <strong>DRtg</strong> allowed, <strong>Net</strong> the difference. Small samples swing a lot, so check the possession counts.</p>
+        <h3>Five-man units</h3>
+        <div class="table-scroll">
+          <table class="data-table" id="l-units">
+            <thead><tr>
+              <th scope="col">Lineup</th>
+              <th scope="col" class="num">Poss (O/D)</th>
+              <th scope="col" class="num">ORtg</th>
+              <th scope="col" class="num">DRtg</th>
+              <th scope="col" class="num">Net</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="note" id="l-units-note"></p>
+        <h3>On / off the floor</h3>
+        <div class="table-scroll">
+          <table class="data-table" id="l-onoff">
+            <thead>
+              <tr>
+                <th scope="col" rowspan="2">Player</th>
+                <th scope="colgroup" colspan="2" class="num grp">On the floor</th>
+                <th scope="colgroup" colspan="2" class="num grp">Off the floor</th>
+                <th scope="col" rowspan="2" class="num">Net diff</th>
+              </tr>
+              <tr>
+                <th scope="col" class="num">Poss</th>
+                <th scope="col" class="num">Net</th>
+                <th scope="col" class="num">Poss</th>
+                <th scope="col" class="num">Net</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+  </main>
+  <script type="module" src="js/insights.js"></script>
+</body>
+</html>

@@ -16,6 +16,9 @@ export const CONFIG = {
   minZoneFga: 10,    // default minimum attempts before a zone is rated
   heatSigma: 1.5,    // ft, smoothing for the Heat view (ESPN coordinates are whole feet)
   heatStep: 0.5,     // ft, Heat grid spacing
+  qualitySigma: 2,   // ft, expected-points smoothing for shot quality (Insights)
+  qualityWideSigma: 4, // ft, used when fewer than qualityMinNearby attempts are near
+  qualityMinNearby: 30,
   heatBands: 6,      // color bands in the Heat view (6 is the most the dark-mode ramp fits with visible steps)
 };
 
