@@ -2,6 +2,8 @@ import { CONFIG, computeHexes, hexOf, hexPath, toCourt } from "./efficiency.js";
 import { VIEWBOX, drawCourt, el } from "./court.js";
 import { zoneAt, zoneTable } from "./zones.js";
 import { ZoneMap } from "./zonemap.js";
+import { HeatMap } from "./heatmap.js";
+import { attemptsNear } from "./heat.js";
 
 const $ = (id) => document.getElementById(id);
 const MIN_FGA_RANGE = [1, 50];
@@ -17,7 +19,7 @@ const state = {
   baseline: null,     // {id, label, short, cells, games, fga}
   baselineCache: {},  // "season/id" -> baseline file
   pinned: null,       // tooltip target pinned by tap
-  view: "hex",        // "hex" | "zones"
+  view: "hex",        // "hex" | "zones" | "heat"
   minFga: CONFIG.minZoneFga,
 };
 
@@ -170,6 +172,7 @@ let svg;
 let hexLayer;
 let dotLayer;
 let zoneMap;
+let heatMap;
 
 function setupSvg() {
   svg = $("court");
@@ -178,6 +181,7 @@ function setupSvg() {
   const court = drawCourt(svg);
   // Zones sit on the floor, under the court lines; hexes and dots go on top.
   zoneMap = new ZoneMap(court, court.querySelector(".court-lines"));
+  heatMap = new HeatMap(court, court.querySelector(".court-lines"));
   hexLayer = el("g", { class: "hexes" }, svg);
   dotLayer = el("g", { class: "dots" }, svg);
   svg.appendChild(zoneMap.labels);   // zone numbers stay readable above the dots
@@ -213,8 +217,10 @@ function render() {
   $("zone-legend-min").textContent = `Fewer than ${state.minFga} attempts`;
   renderFreshness();
   const zonesView = state.view === "zones";
-  $("legend").hidden = zonesView;
+  const heatView = state.view === "heat";
+  $("legend").hidden = state.view !== "hex";
   $("legend-zones").hidden = !zonesView;
+  $("legend-heat").hidden = !heatView;
   for (const b of document.querySelectorAll(".view-switch button")) {
     b.setAttribute("aria-checked", String(b.dataset.view === state.view));
   }
@@ -234,8 +240,15 @@ function render() {
   zoneMap.show(zonesView && shots.length > 0);
   if (zonesView) zoneMap.update(table.rows);
 
+  // Heat (recomputed only when the selected shots change)
+  heatMap.show(heatView && shots.length > 0);
+  if (heatView) {
+    heatMap.update(shots, JSON.stringify([state.season, f]));
+    renderHeatLegend();
+  }
+
   // Hexes
-  state.hexes = zonesView ? [] : computeHexes(shots, state.cells);
+  state.hexes = state.view === "hex" ? computeHexes(shots, state.cells) : [];
   const visible = state.hexes.filter((h) => h.cy <= 41.75);
   hexLayer.replaceChildren();
   for (const h of visible) {
@@ -272,6 +285,21 @@ function render() {
 
   $("empty").hidden = shots.length > 0;
   renderTable(table);
+}
+
+function renderHeatLegend() {
+  const wrap = $("heat-steps");
+  wrap.replaceChildren(...heatMap.legendSteps().map((s) => {
+    const step = document.createElement("div");
+    step.className = "heat-step";
+    const chip = document.createElement("div");
+    chip.className = "chip";
+    chip.style.background = `var(--heat-${s.band})`;
+    const label = document.createElement("span");
+    label.textContent = s.label;
+    step.append(chip, label);
+    return step;
+  }));
 }
 
 function renderTable(t) {
@@ -320,6 +348,10 @@ function findTarget(evt) {
     }
     if (best) return { kind: "dot", item: best };
   }
+  if (state.view === "heat") {
+    if (!state.selected.length || p.y < -5.25 || p.y > 41.75 || Math.abs(p.x) > 25) return null;
+    return { kind: "heat", item: { X: p.x, Y: p.y, node: null, ...attemptsNear(state.selected, p.x, p.y, 3) } };
+  }
   if (state.view === "zones") {
     if (!state.selected.length || p.y < -5.25 || p.y > 41.75 || Math.abs(p.x) > 25) return null;
     const id = zoneAt(p.x, p.y);
@@ -348,7 +380,11 @@ function fillTooltip(target) {
   tt.replaceChildren();
   const head = document.createElement("div");
   head.className = "tt-value";
-  if (target.kind === "zone") {
+  if (target.kind === "heat") {
+    const h = target.item;
+    head.textContent = `${h.attempts} attempt${h.attempts === 1 ? "" : "s"} within 3 ft`;
+    tt.append(head, row("Made", `${h.made}`), row("Missed", `${h.attempts - h.made}`));
+  } else if (target.kind === "zone") {
     const r = target.item.row;
     const short = state.baseline.short;
     head.textContent = r.label;
@@ -473,7 +509,8 @@ async function main() {
     return;
   }
 
-  state.view = recall("view") === "zones" ? "zones" : "hex";
+  const savedView = recall("view");
+  state.view = ["hex", "zones", "heat"].includes(savedView) ? savedView : "hex";
   state.minFga = clampMin(recall("minFga") ?? CONFIG.minZoneFga);
   $("f-min").value = String(state.minFga);
 

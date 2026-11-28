@@ -56,8 +56,9 @@
             <p class="chart-sub" id="chart-sub"></p>
           </div>
           <div class="view-switch" role="radiogroup" aria-label="Chart view">
-            <button type="button" role="radio" data-view="hex" aria-checked="true">Hex map</button>
+            <button type="button" role="radio" data-view="hex" aria-checked="true"><span class="label-long">Hex map</span><span class="label-short">Hex</span></button>
             <button type="button" role="radio" data-view="zones" aria-checked="false">Zones</button>
+            <button type="button" role="radio" data-view="heat" aria-checked="false">Heat</button>
           </div>
         </div>
         <div class="court-wrap" id="court-wrap">
@@ -73,6 +74,17 @@
               <span class="rating-key"><span class="swatch rate-bad"></span>More than 3 pts below</span>
               <span class="rating-key"><span class="swatch rate-none"></span><span id="zone-legend-min">Fewer than 10 attempts</span></span>
             </div>
+          </div>
+          <div class="legend-item dots-key">
+            <svg viewBox="-3 -3 6 6" class="key"><circle class="dot-make" r="1.1"/></svg><span>Make</span>
+            <svg viewBox="-3 -3 6 6" class="key"><path class="dot-miss" d="M-1,-1L1,1M1,-1L-1,1"/></svg><span>Miss</span>
+          </div>
+        </div>
+        <div class="legend" id="legend-heat" aria-label="Heat legend" hidden>
+          <div class="legend-block">
+            <div class="legend-title">Attempts at and around each spot</div>
+            <div class="heat-steps" id="heat-steps"></div>
+            <div class="heat-note">Makes and misses count the same. The scale fits the shots selected.</div>
           </div>
           <div class="legend-item dots-key">
             <svg viewBox="-3 -3 6 6" class="key"><circle class="dot-make" r="1.1"/></svg><span>Make</span>

@@ -14,6 +14,9 @@ export const CONFIG = {
   sizeCapQuantile: 0.95,
   ratingBandPts: 3,  // zone view: within ±3 FG% points of the baseline is "average"
   minZoneFga: 10,    // default minimum attempts before a zone is rated
+  heatSigma: 1.5,    // ft, smoothing for the Heat view (ESPN coordinates are whole feet)
+  heatStep: 0.5,     // ft, Heat grid spacing
+  heatBands: 6,      // color bands in the Heat view (6 is the most the dark-mode ramp fits with visible steps)
 };
 
 const SQRT3 = Math.sqrt(3);
