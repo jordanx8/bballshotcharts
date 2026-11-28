@@ -3,8 +3,8 @@
 Shot charts for LSU men's basketball, showing where each player shoots and how efficient they are from each spot compared with power-conference teams (or the SEC alone).
 
 - **Data:** a GitHub Actions job pulls play-by-play from ESPN every night during the season and commits it to `data/` as JSON.
-- **Site:** a static page in `site/`, published with GitHub Pages, with three views of the same filtered shots. The Hex map and Zones views compare against the baseline chosen in the "Compare with" menu: power conferences (the default) or SEC only.
-  - **Hex map:** a hexagon for each area of the court. Its size shows how often the player shoots from there, and its color shows smoothed points per shot vs the baseline.
+- **Site:** a static page in `site/`, published with GitHub Pages, with three views of the same filtered shots. The Hex and Zones views compare against the baseline chosen in the "Compare with" menu: power conferences (the default) or SEC only.
+  - **Hex:** a hexagon for each area of the court. Its size shows how often the player shoots from there, and its color shows smoothed points per shot vs the baseline.
   - **Zones:** ten zones (under 8 ft; 8–16 ft left/center/right; long 2; corner 3 left/right; above-the-break 3 left/center/right), each labelled with makes/attempts and FG%. Each zone is green when its FG% is more than 3 points above the baseline's FG% for that zone, yellow when within 3, and red when more than 3 below. Zones under the **Min. attempts** setting (default 10, adjustable from 1 to 50 and remembered in your browser) are gray, with their numbers still shown.
   - **Heat:** where the shots come from. A smoothed heatmap counts attempts at and around each spot (makes and misses alike) on a single-hue orange scale: darker where more shots were taken in light mode, brighter in dark mode. The legend is labelled in attempts and fits whatever is selected, and hovering or tapping a spot shows the exact attempts and makes within 3 ft. "Compare with" and Min. attempts don't affect this view.
   - An optional dot layer shows every shot in any view, and the zone table below the chart repeats the zone numbers.

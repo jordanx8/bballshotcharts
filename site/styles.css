@@ -257,8 +257,3 @@ h2 { font-size: 16px; margin: 0; }
 .heat-step:last-child .chip { border-radius: 2px 4px 4px 2px; }
 .heat-step span { font-size: 11px; color: var(--text-muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .heat-note { margin-top: 4px; font-size: 11px; color: var(--text-muted); }
-.view-switch .label-short { display: none; }
-@media (max-width: 400px) {
-  .view-switch .label-long { display: none; }
-  .view-switch .label-short { display: inline; }
-}

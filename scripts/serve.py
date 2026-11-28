@@ -22,6 +22,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return str(DATA / "__forbidden__")
         return super().translate_path(path)
 
+    def end_headers(self):
+        # Make the browser re-check every file (a cheap 304 when unchanged), so a
+        # reload after editing never mixes new HTML with a stale cached CSS/JS.
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
