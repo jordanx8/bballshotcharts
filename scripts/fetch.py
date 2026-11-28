@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch LSU and SEC shot data from ESPN into data/.
+"""Fetch LSU and Division I shot data from ESPN into data/.
 
 Usage:
   python3 scripts/fetch.py --season 2027           # 2026-27 season
@@ -20,12 +20,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from shotdata.espn import (  # noqa: E402
-    BASELINE_CONFERENCES,
+    D1_GROUP,
     LSU_ID,
     SourceFormatError,
     parse_game,
     parse_schedule,
-    parse_standings,
+    parse_d1_standings,
     team_conferences,
 )
 from shotdata.store import SeasonStore, game_payload, membership_hash  # noqa: E402
@@ -80,18 +80,16 @@ class MembershipError(Exception):
     pass
 
 
-def fetch_membership(client: "Client", season: int) -> dict:
-    """{conf: [team ids]} for every baseline conference, or MembershipError."""
-    membership = {}
-    for conf, group in BASELINE_CONFERENCES.items():
-        try:
-            resp = client.get(f"{STANDINGS}?group={group}&season={season}")
-            membership[conf] = parse_standings(resp, conf)
-        except FetchError as e:
-            raise MembershipError(f"could not fetch {conf} standings: {e}") from None
-        except SourceFormatError as e:
-            raise MembershipError(str(e)) from None
-    return membership
+def fetch_membership(client: "Client", season: int) -> tuple[dict, dict]:
+    """All Division I conferences in one request: ({conf: [team ids]}, {conf: group id})."""
+    try:
+        resp = client.get(f"{STANDINGS}?group={D1_GROUP}&season={season}")
+    except FetchError as e:
+        raise MembershipError(f"could not fetch Division I standings: {e}") from None
+    try:
+        return parse_d1_standings(resp)
+    except SourceFormatError as e:
+        raise MembershipError(str(e)) from None
 
 
 def select_games(scheduled: dict, index: dict, today: date, is_current=lambda gid: True) -> list[str]:
@@ -122,15 +120,14 @@ def main(argv=None) -> int:
     client = Client()
 
     try:
-        membership = fetch_membership(client, season)
+        membership, groups = fetch_membership(client, season)
     except MembershipError as e:
         print(f"ERROR: {e}. No files were changed.", file=sys.stderr)
         return 2
     team_conf = team_conferences(membership)
     mhash = membership_hash(membership)
-    print(f"season {season}: baseline teams " +
-          ", ".join(f"{c} {len(ids)}" for c, ids in membership.items()) +
-          f" = {len(team_conf)}")
+    print(f"season {season}: {len(membership)} Division I conferences, {len(team_conf)} teams "
+          f"(power: " + ", ".join(f"{c} {len(membership[c])}" for c in ("ACC", "BE", "B10", "B12", "SEC")) + ")")
 
     scheduled = {}
     for team_id in sorted(team_conf, key=int):
@@ -179,7 +176,7 @@ def main(argv=None) -> int:
         if i % 25 == 0:
             print(f"  {i}/{len(picks)} games fetched")
 
-    outputs = store.build_outputs(index, payloads, membership)
+    outputs = store.build_outputs(index, payloads, membership, groups=groups)
     written = store.write_outputs(outputs)
     meta = json.loads((args.data_dir / "meta.json").read_text())["seasons"][str(season)]
     print(f"done: {len(payloads)} games processed, {failures} not processed, "

@@ -2,7 +2,7 @@ import copy
 import json
 from datetime import datetime, timezone
 
-from conftest import KANSAS, OPPONENT, conf_cells, conf_fga, relabel_team
+from conftest import BOISE, KANSAS, OPPONENT, SDSU, conf_cells, conf_fga, relabel_team
 from shotdata.espn import LSU_ID, box_score_totals, parse_game
 from shotdata.store import SCHEMA, SeasonStore, game_payload, membership_hash
 
@@ -82,7 +82,7 @@ def test_meta_lists_baselines(tmp_path, load_fixture, membership, team_conf):
     store = SeasonStore(tmp_path, 2027)
     run(store, [parse_game(load_fixture("game_missing_coords.json"), team_conf)], membership, T1)
     meta = json.loads((tmp_path / "meta.json").read_text())["seasons"]["2027"]
-    assert set(meta["baselines"]) == {"power", "sec"}
+    assert set(meta["baselines"]) == {"power", "sec", "d1"}
     assert meta["baselines"]["sec"]["excluded"] == 2
     assert meta["baselines"]["power"]["label"] == "Power conferences"
 
@@ -209,3 +209,24 @@ def test_schema_3_file_is_upgraded(tmp_path, load_fixture, membership, team_conf
     old["schema"] = 3
     store.game_file(r.game_id).write_text(json.dumps(old))
     assert not store.is_current(r.game_id, mhash)
+
+
+def test_d1_counts_non_power_games(tmp_path, load_fixture, membership, team_conf):
+    power_game = parse_game(relabel_team(load_fixture("lsu_game_small.json"), OPPONENT, KANSAS), team_conf)
+    summary = relabel_team(load_fixture("lsu_game_small.json"), OPPONENT, BOISE)
+    summary["header"]["competitions"][0]["id"] = "999000001"
+    other = relabel_team(summary, LSU_ID, SDSU)   # now Boise vs San Diego State, both Mountain West
+    mw_game = parse_game(other, team_conf)
+    assert set(mw_game.fga) == {"MWEST"}
+    store = SeasonStore(tmp_path, 2027)
+    run(store, [power_game, mw_game], membership, T1)
+    d1, power, sec = baseline(tmp_path, "d1"), baseline(tmp_path, "power"), baseline(tmp_path, "sec")
+    assert d1["label"] == "All Division I" and d1["short"] == "D1 avg"
+    assert d1["fga"] == power["fga"] + conf_fga(mw_game.fga, "MWEST")
+    assert power["fga"] == conf_fga(power_game.fga, "SEC") + conf_fga(power_game.fga, "B12")
+    assert d1["games"] == 2 and power["games"] == 1 and sec["games"] == 1
+    assert "MWEST" in d1["conferences"]
+    assert baseline(tmp_path, "d1-g")["short"] == "D1 avg, guards"
+    before = snapshot(tmp_path)
+    assert run(store, [power_game, mw_game], membership, T1) == []
+    assert snapshot(tmp_path) == before

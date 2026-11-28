@@ -38,35 +38,37 @@ def test_default_season():
 
 
 class FakeClient:
-    """Serves standings from the SEC fixture; fails or empties one conference."""
+    """Serves the Division I standings fixture; can fail it or drop a conference."""
 
-    def __init__(self, standings, fail_conf=None, empty_conf=None):
+    def __init__(self, standings, fail=False, drop_conf_group=None):
         self.standings = standings
-        self.fail_group = fetch.BASELINE_CONFERENCES.get(fail_conf)
-        self.empty_group = fetch.BASELINE_CONFERENCES.get(empty_conf)
+        self.fail = fail
+        self.drop = drop_conf_group
         self.requests = 0
 
     def get(self, url):
         self.requests += 1
         if "standings" in url:
-            group = int(url.split("group=")[1].split("&")[0])
-            if group == self.fail_group:
+            assert "group=50" in url
+            if self.fail:
                 raise fetch.FetchError("HTTP 503 after 5 attempts")
-            if group == self.empty_group:
-                return {"standings": {"entries": []}}
+            if self.drop is not None:
+                d = dict(self.standings)
+                d["children"] = [c for c in d["children"] if int(c["id"]) != self.drop]
+                return d
             return self.standings
         raise AssertionError(f"no other request should be made: {url}")
 
 
 @pytest.mark.parametrize("kwargs,message", [
-    ({"fail_conf": "B12"}, "could not fetch B12 standings"),
-    ({"empty_conf": "ACC"}, "ACC standings list no teams"),
+    ({"fail": True}, "could not fetch Division I standings"),
+    ({"drop_conf_group": 8}, "missing power conference(s): B12"),
 ])
 def test_membership_failure_changes_nothing(tmp_path, monkeypatch, capsys, load_fixture, kwargs, message):
     data = tmp_path / "data"
     shutil.copytree(fetch.DEFAULT_DATA, data)
     before = {p.relative_to(data).as_posix(): p.read_bytes() for p in sorted(data.rglob("*")) if p.is_file()}
-    client = FakeClient(load_fixture("standings_sec.json"), **kwargs)
+    client = FakeClient(load_fixture("standings_d1.json"), **kwargs)
     monkeypatch.setattr(fetch, "Client", lambda: client)
 
     assert fetch.main(["--season", "2027", "--data-dir", str(data)]) == 2
@@ -74,4 +76,4 @@ def test_membership_failure_changes_nothing(tmp_path, monkeypatch, capsys, load_
     after = {p.relative_to(data).as_posix(): p.read_bytes() for p in sorted(data.rglob("*")) if p.is_file()}
     assert after == before
     assert message in capsys.readouterr().err
-    assert client.requests <= len(fetch.BASELINE_CONFERENCES)   # stopped before schedules
+    assert client.requests == 1   # stopped before any schedule requests

@@ -12,8 +12,8 @@ from zoneinfo import ZoneInfo
 
 LSU_ID = "99"
 
-# Conferences whose teams make up the baseline, keyed by short id -> ESPN group id.
-# Membership is read from ESPN standings each season (see parse_standings).
+# Power conferences, keyed by short id -> ESPN group id. These keys stay stable;
+# every other Division I conference is keyed by its uppercased ESPN abbreviation.
 BASELINE_CONFERENCES = {
     "ACC": 2,
     "BE": 4,
@@ -21,6 +21,9 @@ BASELINE_CONFERENCES = {
     "B12": 8,
     "SEC": 23,
 }
+POWER_CONFERENCES = tuple(BASELINE_CONFERENCES)
+D1_GROUP = 50          # ESPN standings group for all of NCAA Division I
+MIN_D1_TEAMS = 300     # fewer than this means a broken response, not a real season
 
 # The rim sits 5.25 ft in front of the baseline; the full court is 94 ft long.
 COORD_X_RANGE = (0, 50)
@@ -110,6 +113,36 @@ def parse_standings(standings: dict, conf: str) -> list[str]:
     if not ids:
         raise SourceFormatError(f"{conf} standings list no teams")
     return sorted(set(ids), key=int)
+
+
+def parse_d1_standings(standings: dict) -> tuple[dict, dict]:
+    """Division I standings -> ({conf key: [team ids]}, {conf key: ESPN group id})."""
+    children = standings.get("children") if isinstance(standings, dict) else None
+    if not isinstance(children, list) or not children:
+        raise SourceFormatError("Division I standings: missing field 'children'")
+    power_by_group = {g: k for k, g in BASELINE_CONFERENCES.items()}
+    membership, groups = {}, {}
+    for c in children:
+        try:
+            group = int(c["id"])
+        except (KeyError, TypeError, ValueError):
+            raise SourceFormatError("Division I standings: conference missing field 'id'") from None
+        key = power_by_group.get(group) or str(c.get("abbreviation") or f"G{group}").upper()
+        try:
+            ids = parse_standings(c, key)
+        except SourceFormatError:
+            if key in POWER_CONFERENCES:
+                raise
+            continue   # an empty non-power conference is skipped, not fatal
+        membership[key] = ids
+        groups[key] = group
+    missing = [k for k in POWER_CONFERENCES if k not in membership]
+    if missing:
+        raise SourceFormatError(f"Division I standings missing power conference(s): {', '.join(missing)}")
+    total = sum(len(v) for v in membership.values())
+    if total < MIN_D1_TEAMS:
+        raise SourceFormatError(f"Division I standings list only {total} teams (expected at least {MIN_D1_TEAMS})")
+    return membership, groups
 
 
 def team_conferences(membership: dict) -> dict:

@@ -227,7 +227,7 @@ function renderFreshness() {
   const b = state.baseline;
   $("freshness").textContent =
     `Data updated ${updated.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}` +
-    ` · Compared with: ${b.label}, ${b.games} games, ${b.fga.toLocaleString()} shots`;
+    ` · Compared with: ${b.label}, ${b.games.toLocaleString()} games, ${b.fga.toLocaleString()} shots`;
 }
 
 function render() {

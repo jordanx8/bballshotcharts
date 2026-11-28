@@ -209,3 +209,36 @@ def test_shot_without_position_lands_under_unknown(load_fixture, team_conf):
     assert all(s["position"] is None for s in result.lsu_shots if s["shooter_id"] == dent)
     # Totals across positions are unchanged.
     assert conf_fga(result.fga, "SEC") == len(result.lsu_shots)
+
+
+from shotdata.espn import parse_d1_standings
+
+
+def test_parse_d1_standings(load_fixture):
+    membership, groups = parse_d1_standings(load_fixture("standings_d1.json"))
+    assert len(membership) == 32
+    assert sum(len(v) for v in membership.values()) == 365
+    for key, group in {"ACC": 2, "BE": 4, "B10": 7, "B12": 8, "SEC": 23}.items():
+        assert groups[key] == group and membership[key]
+    assert LSU_ID in membership["SEC"]
+    assert "MWEST" in membership and "ATL10" in membership
+
+
+@pytest.mark.parametrize("edit,message", [
+    (lambda d: d.pop("children"), "missing field 'children'"),
+    (lambda d: d.update(children=[c for c in d["children"] if c["id"] != "23"]), "missing power conference(s): SEC"),
+    (lambda d: next(c for c in d["children"] if c["id"] == "2")["standings"].update(entries=[]), "ACC standings list no teams"),
+    (lambda d: d.update(children=[c for c in d["children"] if c["id"] in ("2", "4", "7", "8", "23")]), "list only 79 teams"),
+])
+def test_d1_standings_failures(load_fixture, edit, message):
+    d = copy.deepcopy(load_fixture("standings_d1.json"))
+    edit(d)
+    with pytest.raises(SourceFormatError, match=message.replace("(", r"\(").replace(")", r"\)")):
+        parse_d1_standings(d)
+
+
+def test_empty_non_power_conference_is_skipped(load_fixture):
+    d = copy.deepcopy(load_fixture("standings_d1.json"))
+    next(c for c in d["children"] if c["id"] == "12")["standings"]["entries"] = []   # Ivy
+    membership, _ = parse_d1_standings(d)
+    assert "IVY" not in membership and len(membership) == 31

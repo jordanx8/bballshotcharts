@@ -22,14 +22,15 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .espn import BASELINE_CONFERENCES, POSITIONS, GameResult
+from .espn import BASELINE_CONFERENCES, POSITIONS, POWER_CONFERENCES, GameResult
 
 SCHEMA = 4
 
-# Published baselines: id -> (label, short label, conferences summed).
+# Published baselines: id -> (label, short label, conferences summed; None = all).
 BASELINES = {
-    "power": ("Power conferences", "Power avg", tuple(BASELINE_CONFERENCES)),
+    "power": ("Power conferences", "Power avg", POWER_CONFERENCES),
     "sec": ("SEC only", "SEC avg", ("SEC",)),
+    "d1": ("All Division I", "D1 avg", None),
 }
 POSITION_NAMES = {"G": "guards", "F": "forwards", "C": "centers"}
 
@@ -102,7 +103,7 @@ class SeasonStore:
         fga = excluded = games = 0
         for p in payloads:
             counted = False
-            for conf in confs:
+            for conf in (sorted(p["fga"]) if confs is None else confs):
                 by_pos = p["fga"].get(conf)
                 if not by_pos:
                     continue
@@ -131,13 +132,14 @@ class SeasonStore:
         """{file id: baseline} for each baseline, all positions and per position."""
         out = {}
         for bid, (label, short, confs) in BASELINES.items():
-            out[bid] = {"id": bid, "label": label, "short": short, "conferences": list(confs),
+            conf_list = sorted({c for p in payloads for c in p["fga"]}) if confs is None else list(confs)
+            out[bid] = {"id": bid, "label": label, "short": short, "conferences": conf_list,
                         "position": None, **cls._sum_baseline(payloads, confs)}
             for pos in POSITIONS:
                 name = POSITION_NAMES[pos]
                 out[f"{bid}-{pos.lower()}"] = {
                     "id": f"{bid}-{pos.lower()}", "label": f"{label}, {name}", "short": f"{short}, {name}",
-                    "conferences": list(confs), "position": pos,
+                    "conferences": conf_list, "position": pos,
                     **cls._sum_baseline(payloads, confs, {pos}),
                 }
         return out
@@ -149,14 +151,15 @@ class SeasonStore:
         return {"columns_note": "one row per LSU field-goal attempt", "shots": shots}
 
     def build_outputs(self, index: dict, new_payloads: dict, membership: dict,
-                      now: datetime | None = None) -> dict:
+                      now: datetime | None = None, groups: dict | None = None) -> dict:
         """Return {path: text or DELETE} for everything this season's state should produce."""
         outputs: dict[Path, object] = {}
         for gid, payload in new_payloads.items():
             outputs[self.game_file(gid)] = dumps(payload)
 
         outputs[self.season_dir / "conferences.json"] = dumps({
-            "conferences": {c: {"group": BASELINE_CONFERENCES[c], "teams": sorted(ids, key=int)}
+            "conferences": {c: {"group": (groups or {}).get(c, BASELINE_CONFERENCES.get(c)),
+                                "teams": sorted(ids, key=int)}
                             for c, ids in membership.items()},
             "membership": membership_hash(membership),
         })

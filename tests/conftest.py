@@ -21,12 +21,14 @@ SEC_IDS = [e["team"]["id"] for e in
            json.loads((FIXTURES / "standings_sec.json").read_text())["standings"]["entries"]]
 KANSAS = "2305"   # a Big 12 team, used to re-label the fixture's opponent
 OPPONENT = "2443"  # New Orleans, the fixture game's non-power opponent
+SDSU, BOISE = "21", "68"   # two Mountain West teams, for non-power D1 games
 
 
 @pytest.fixture
 def membership():
     """Baseline membership: real SEC list plus one Big 12 team."""
-    return {"ACC": ["52"], "BE": ["41"], "B10": ["356"], "B12": [KANSAS], "SEC": list(SEC_IDS)}
+    return {"ACC": ["52"], "BE": ["41"], "B10": ["356"], "B12": [KANSAS], "SEC": list(SEC_IDS),
+            "MWEST": [SDSU, BOISE]}
 
 
 @pytest.fixture
