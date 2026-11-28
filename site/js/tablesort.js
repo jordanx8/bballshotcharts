@@ -93,3 +93,9 @@ export function makeSortable(table) {
   });
   applySort(table);
 }
+
+// Set a table's sort (column, direction 1 or -1) unless the viewer already chose one.
+export function setSort(table, col, dir) {
+  if (!state.has(table)) state.set(table, { col, dir });
+  applySort(table);
+}

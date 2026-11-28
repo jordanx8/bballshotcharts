@@ -327,3 +327,6 @@ h2 { font-size: 16px; margin: 0; }
 @media (max-width: 480px) {
   .data-table td.lineup { min-width: 110px; }
 }
+
+.group-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-end; }
+.group-controls .view-switch button { min-width: 36px; font-variant-numeric: tabular-nums; }

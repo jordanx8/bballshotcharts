@@ -1,8 +1,8 @@
 import { Selection, applyFilters, getJSON, recall, remember } from "./data.js";
 import { qualityRows } from "./quality.js";
 import { assistNetwork, topConnections } from "./assists.js";
-import { contextTable, filterPossessions, lineupTable, onOffTable, playTypeTable } from "./possessions.js";
-import { applySort, makeSortable } from "./tablesort.js";
+import { contextTable, filterPossessions, groupTable, onOffTable, playTypeTable } from "./possessions.js";
+import { applySort, makeSortable, setSort } from "./tablesort.js";
 
 // Re-apply each table's chosen sort after its rows are re-rendered.
 const resort = () => { for (const t of document.querySelectorAll("table.sortable")) applySort(t); };
@@ -13,7 +13,12 @@ const state = { meta: null, season: null, shots: [], baseline: null, cells: [], 
 let sel;
 let qSort = { key: "added", dir: -1 };
 let minFga = 20;
-let minPoss = 25;
+// Lineups and combinations: group size and a minimum per size (design D2).
+const GROUP_MIN_DEFAULTS = { 5: 25, 4: 50, 3: 100, 2: 150 };
+const GROUP_TITLES = { 5: "Five-man units", 4: "Four-man groups", 3: "Three-man groups", 2: "Two-man pairs" };
+const GROUP_NOUN = { 5: ["unit", "units"], 4: ["group", "groups"], 3: ["group", "groups"], 2: ["pair", "pairs"] };
+let groupSize = 5;
+const groupMin = { ...GROUP_MIN_DEFAULTS };
 const possCache = {};   // season -> possessions (or null when unavailable)
 
 const fmt2 = (v) => (v == null ? "–" : v.toFixed(2));
@@ -371,10 +376,17 @@ function renderContext(rows, shots, f, names) {
 
 function renderLineups(rows, f, names) {
   $("l-filter-note").hidden = !f.assist;
-  const units = lineupTable(rows, { minPoss, player: f.player });
-  const all = lineupTable(rows, { minPoss: 1, player: f.player });
+  const size = groupSize;
+  const minPoss = groupMin[size];
+  const [one, many] = GROUP_NOUN[size];
+  const units = groupTable(rows, { size, minPoss, player: f.player });
+  const all = groupTable(rows, { size, minPoss: 1, player: f.player });
   const lsuPoss = rows.filter((p) => p.team === "LSU").length;
-  $("l-sub").textContent = `${all.length} five-man units used${f.player ? ` with ${names.get(f.player) || "this player"}` : ""} · ${lsuPoss} LSU and ${rows.length - lsuPoss} opponent possessions`;
+  $("l-units-title").textContent = GROUP_TITLES[size];
+  $("l-units-player-th").textContent = size === 5 ? "Lineup" : "Players";
+  $("l-min").value = String(minPoss);
+  for (const b of $("l-size").querySelectorAll("button")) b.setAttribute("aria-checked", String(Number(b.dataset.size) === size));
+  $("l-sub").textContent = `${all.length} ${size === 5 ? "five-man units" : GROUP_TITLES[size].toLowerCase()} used${f.player ? ` with ${names.get(f.player) || "this player"}` : ""} · ${lsuPoss} LSU and ${rows.length - lsuPoss} opponent possessions`;
   $("l-units").tBodies[0].replaceChildren(...units.map((u) => {
     const tr = document.createElement("tr");
     const td = cell(tr, u.players.map((id) => lastName(names.get(id) || id)).join(", "), "name lineup");
@@ -387,8 +399,8 @@ function renderLineups(rows, f, names) {
   }));
   const hidden = all.length - units.length;
   $("l-units-note").textContent = units.length
-    ? (hidden ? `${hidden} unit${hidden === 1 ? "" : "s"} with fewer than ${minPoss} possessions not shown.` : "")
-    : `No five-man unit has ${minPoss}+ possessions in this selection.`;
+    ? (hidden ? `${hidden} ${hidden === 1 ? one : many} with fewer than ${minPoss} possessions not shown.` : "")
+    : `No ${one} has ${minPoss}+ possessions in this selection.`;
 
   const onoff = onOffTable(rows).filter((r) => r.on.offPoss + r.on.defPoss > 0);
   $("l-onoff").tBodies[0].replaceChildren(...onoff.map((r) => {
@@ -452,17 +464,28 @@ async function main() {
     remember("insMin", String(minFga));
     render();
   });
-  const savedPoss = Number(recall("insLineupMin"));
-  minPoss = Number.isFinite(savedPoss) && savedPoss >= 1 ? Math.min(500, Math.round(savedPoss)) : 25;
-  $("l-min").value = String(minPoss);
+  // Group size and per-size minimums; size 5 is seeded from the older lineup setting.
+  const savedSize = Number(recall("insGroupSize"));
+  groupSize = [2, 3, 4, 5].includes(savedSize) ? savedSize : 5;
+  for (const size of [5, 4, 3, 2]) {
+    const saved = Number(recall(`insGroupMin.${size}`) ?? (size === 5 ? recall("insLineupMin") : null));
+    if (Number.isFinite(saved) && saved >= 1) groupMin[size] = Math.min(2000, Math.round(saved));
+  }
+  $("l-min").value = String(groupMin[groupSize]);
   $("l-min").addEventListener("change", () => {
     const n = Math.round(Number($("l-min").value));
-    if (!Number.isFinite(n) || $("l-min").value.trim() === "") { $("l-min").value = String(minPoss); return; }
-    minPoss = Math.min(500, Math.max(1, n));
-    $("l-min").value = String(minPoss);
-    remember("insLineupMin", String(minPoss));
+    if (!Number.isFinite(n) || $("l-min").value.trim() === "") { $("l-min").value = String(groupMin[groupSize]); return; }
+    groupMin[groupSize] = Math.min(2000, Math.max(1, n));
+    remember(`insGroupMin.${groupSize}`, String(groupMin[groupSize]));
     render();
   });
+  for (const b of $("l-size").querySelectorAll("button")) {
+    b.addEventListener("click", () => {
+      groupSize = Number(b.dataset.size);
+      remember("insGroupSize", String(groupSize));
+      render();
+    });
+  }
   for (const th of $("q-table").tHead.rows[0].cells) {
     th.tabIndex = 0;
     const sortBy = () => {
@@ -486,6 +509,7 @@ async function main() {
   });
 
   for (const t of document.querySelectorAll("table.sortable")) makeSortable(t);
+  setSort($("l-units"), 4, -1);   // lineups and combinations start by net, high to low
 
   $("status").hidden = true;
   $("content").hidden = false;

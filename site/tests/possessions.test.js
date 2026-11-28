@@ -103,3 +103,51 @@ test("possession filters", () => {
   assert.equal(filterPossessions(rows, { half: "ot" }).length, 1);
   assert.equal(filterPossessions(rows, { player: "z" }).length, 1);
 });
+
+import { groupTable, subsets } from "../js/possessions.js";
+
+test("subsets of a five-man lineup", () => {
+  const five = ["a", "b", "c", "d", "e"];
+  assert.equal(subsets(five, 5).length, 1);
+  assert.equal(subsets(five, 4).length, 5);
+  assert.equal(subsets(five, 3).length, 10);
+  assert.equal(subsets(five, 2).length, 10);
+  assert.deepEqual(subsets(five, 2)[0], ["a", "b"]);
+});
+
+test("groupTable credits every subset, rates pairs, filters by player", () => {
+  const A = ["a", "b", "c", "d", "e"];
+  const B = ["a", "b", "c", "d", "f"];
+  const rows = [
+    ...Array.from({ length: 6 }, () => P("LSU", "x", "half_court", 1, { lineup: A })),
+    ...Array.from({ length: 4 }, () => P("OPP", "x", "half_court", 0.5, { lineup: A })),
+    ...Array.from({ length: 2 }, () => P("LSU", "x", "half_court", 2, { lineup: B })),
+  ];
+  // One possession credits 5 four-man, 10 three-man and 10 two-man groups.
+  const one = [P("LSU", "x", "half_court", 1, { lineup: A })];
+  assert.equal(groupTable(one, { size: 4, minPoss: 1 }).length, 5);
+  assert.equal(groupTable(one, { size: 3, minPoss: 1 }).length, 10);
+  assert.equal(groupTable(one, { size: 2, minPoss: 1 }).length, 10);
+
+  const pairs = groupTable(rows, { size: 2, minPoss: 1 });
+  const ab = pairs.find((g) => g.key === "a,b");      // on the floor for all 12 possessions
+  assert.equal(ab.offPoss, 8);
+  assert.equal(ab.defPoss, 4);
+  assert.ok(close(ab.ortg, 100 * (6 * 1 + 2 * 2) / 8));   // 125
+  assert.ok(close(ab.drtg, 100 * (4 * 0.5) / 4));        // 50
+  assert.ok(close(ab.net, 75));
+  const ef = pairs.find((g) => g.key === "e,f");
+  assert.equal(ef, undefined);                          // never on the floor together
+  const ae = pairs.find((g) => g.key === "a,e");
+  assert.equal(ae.poss, 10);                            // only the A possessions
+
+  // Possessions of a pair = possessions with both on the floor.
+  const both = rows.filter((p) => p.lineup.includes("a") && p.lineup.includes("f")).length;
+  assert.equal(pairs.find((g) => g.key === "a,f").poss, both);
+
+  assert.ok(groupTable(rows, { size: 2, minPoss: 1, player: "f" }).every((g) => g.players.includes("f")));
+  assert.ok(groupTable(rows, { size: 3, minPoss: 11 }).every((g) => g.poss >= 11));
+  // Sorted by net, high to low.
+  const nets = pairs.map((g) => g.net);
+  assert.ok(nets.every((n, i) => i === 0 || nets[i - 1] >= n || n === null));
+});
