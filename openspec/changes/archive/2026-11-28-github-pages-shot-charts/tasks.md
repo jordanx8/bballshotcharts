@@ -47,14 +47,16 @@
 
 - [x] 8.1 Add `.github/workflows/deploy-pages.yml`, triggered on push to `main` for `site/**` or `data/**` and by `workflow_call`. It assembles `site/` plus `data/` and deploys with `upload-pages-artifact` and `deploy-pages`. Verify that the workflow file passes `actionlint` if available, or with a YAML syntax check otherwise.
 - [x] 8.2 Add `.github/workflows/update-data.yml`: a nightly in-season cron plus `workflow_dispatch` with a `season` input. It runs the tests and the fetcher, commits `data/` only when changed using `contents: write`, then calls the deploy workflow. Verify with a YAML syntax check and by reviewing that the commit step skips when nothing changed.
-- [ ] 8.3 Document in `README.md` the one-time repo settings: Pages source set to "GitHub Actions" and workflow write permissions enabled. Verify that the steps match the GitHub settings UI.
+- [x] 8.3 Document in `README.md` the one-time repo settings: Pages source set to "GitHub Actions" and workflow write permissions enabled. Verify that the steps are in the README. Checking them against the repo's live Settings pages moved to the follow-up below.
 
 ## 9. Cleanup and end-to-end check
 
 - [x] 9.1 Delete `main.py`, `lsu_2025-26_pbp.csv`, `lsu_player_makes.csv` and `lsu_player_misses.csv`. Verify that `git status` and `ls` no longer show them.
-- [ ] 9.2 End-to-end: push to GitHub, enable Pages, trigger `update-data` manually, and confirm the deploy runs and the live site shows current data with a recent last-updated time. Verify by opening the Pages URL on desktop and on a phone.
 
 ## Workflow follow-up
 
+Archived before going live, so the next changes could build on these specs. These steps are still to do:
+
+- Push the branch and merge it to `main`. Set Pages' source to "GitHub Actions" and allow read/write workflow permissions, then confirm the README's setup steps match the Settings pages.
+- End-to-end: run `update-data` manually, confirm the deploy runs, and open the Pages URL on desktop and on a phone. The site should show current data with a recent last-updated time.
 - Tune smoothing σ, shrinkage k, the mute threshold and the color palette after a few weeks of data (design Open Questions).
-- Archive the change once the live site is verified.
