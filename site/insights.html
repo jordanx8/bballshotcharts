@@ -72,11 +72,11 @@
         <h3>Who assisted whom</h3>
         <p class="explain">Rows are passers, columns are scorers. Each cell shows assisted makes and the points they produced.</p>
         <div class="table-scroll">
-          <table class="data-table matrix" id="a-matrix"></table>
+          <table class="data-table matrix sortable" id="a-matrix"></table>
         </div>
         <h3>By player</h3>
         <div class="table-scroll">
-          <table class="data-table" id="a-players">
+          <table class="data-table sortable" id="a-players">
             <thead><tr>
               <th scope="col">Player</th>
               <th scope="col" class="num">Assists</th>
@@ -99,7 +99,7 @@
         <h3>How possessions started</h3>
         <p class="explain">Points per possession (PPP) count every point, free throws included. <strong>Transition</strong> means the first shot, turnover or foul came within 8 seconds of a defensive rebound or steal.</p>
         <div class="table-scroll">
-          <table class="data-table" id="p-context">
+          <table class="data-table sortable" id="p-context">
             <thead><tr>
               <th scope="col">Context</th>
               <th scope="col" class="num">Poss</th>
@@ -114,7 +114,7 @@
         <h3>By play type</h3>
         <p class="explain">From ESPN's wording for each shot. Points per shot (PPS); play types with fewer than 10 attempts are greyed.</p>
         <div class="table-scroll">
-          <table class="data-table" id="p-types">
+          <table class="data-table sortable" id="p-types">
             <thead><tr>
               <th scope="col">Play type</th>
               <th scope="col" class="num">FGA</th>
@@ -141,7 +141,7 @@
         <p class="explain">Ratings are points per 100 possessions: <strong>ORtg</strong> scored by LSU, <strong>DRtg</strong> allowed, <strong>Net</strong> the difference. Small samples swing a lot, so check the possession counts.</p>
         <h3>Five-man units</h3>
         <div class="table-scroll">
-          <table class="data-table" id="l-units">
+          <table class="data-table sortable" id="l-units">
             <thead><tr>
               <th scope="col">Lineup</th>
               <th scope="col" class="num">Poss (O/D)</th>
@@ -155,19 +155,19 @@
         <p class="note" id="l-units-note"></p>
         <h3>On / off the floor</h3>
         <div class="table-scroll">
-          <table class="data-table" id="l-onoff">
+          <table class="data-table sortable" id="l-onoff">
             <thead>
               <tr>
-                <th scope="col" rowspan="2">Player</th>
+                <th scope="col" rowspan="2" data-col="0">Player</th>
                 <th scope="colgroup" colspan="2" class="num grp">On the floor</th>
                 <th scope="colgroup" colspan="2" class="num grp">Off the floor</th>
-                <th scope="col" rowspan="2" class="num">Net diff</th>
+                <th scope="col" rowspan="2" class="num" data-col="5">Net diff</th>
               </tr>
               <tr>
-                <th scope="col" class="num">Poss</th>
-                <th scope="col" class="num">Net</th>
-                <th scope="col" class="num">Poss</th>
-                <th scope="col" class="num">Net</th>
+                <th scope="col" class="num" data-col="1">Poss</th>
+                <th scope="col" class="num" data-col="2">Net</th>
+                <th scope="col" class="num" data-col="3">Poss</th>
+                <th scope="col" class="num" data-col="4">Net</th>
               </tr>
             </thead>
             <tbody></tbody>

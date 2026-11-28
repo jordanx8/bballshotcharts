@@ -2,6 +2,10 @@ import { Selection, applyFilters, getJSON, recall, remember } from "./data.js";
 import { qualityRows } from "./quality.js";
 import { assistNetwork, topConnections } from "./assists.js";
 import { contextTable, filterPossessions, lineupTable, onOffTable, playTypeTable } from "./possessions.js";
+import { applySort, makeSortable } from "./tablesort.js";
+
+// Re-apply each table's chosen sort after its rows are re-rendered.
+const resort = () => { for (const t of document.querySelectorAll("table.sortable")) applySort(t); };
 
 const $ = (id) => document.getElementById(id);
 const NS = "http://www.w3.org/2000/svg";
@@ -414,6 +418,7 @@ async function renderPossessions(f, shots) {
   }
   renderContext(filterPossessions(rows, f), shots, f, names);
   renderLineups(filterPossessions(rows, { ...f, player: "" }), f, names);
+  resort();
 }
 
 // ---------- page ----------
@@ -425,6 +430,7 @@ function render() {
   // The network spans every player (the selected one is highlighted) and every made shot.
   renderAssists(applyFilters(state.shots, { ...f, player: "", assist: "" }), f.player, Boolean(f.assist));
   renderPossessions(f, applyFilters(state.shots, f));
+  resort();
 }
 
 async function main() {
@@ -478,6 +484,8 @@ async function main() {
       if (w !== lastWidth) { lastWidth = w; render(); }
     }, 150);
   });
+
+  for (const t of document.querySelectorAll("table.sortable")) makeSortable(t);
 
   $("status").hidden = true;
   $("content").hidden = false;
