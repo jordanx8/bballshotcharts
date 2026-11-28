@@ -40,6 +40,11 @@ jobs:
           rsync -a data/ _site/data/
           touch _site/.nojekyll
 
+      # Pages caches files for 10 minutes; versioned script/style URLs keep a
+      # new page from loading an old cached script right after a deploy.
+      - name: Version scripts and styles
+        run: python3 scripts/stamp_assets.py _site "$(git rev-parse --short HEAD)"
+
       - uses: actions/configure-pages@v5
 
       - uses: actions/upload-pages-artifact@v3
