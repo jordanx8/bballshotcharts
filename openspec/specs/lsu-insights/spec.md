@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Explains LSU's offense beyond shot locations on a separate Insights page: who takes good shots and who makes them, who creates for whom, and, as data allows, how possessions and lineups perform.
+Explains the selected team's offense (LSU or the New Orleans Pelicans) beyond shot locations on a separate Insights page: who takes good shots and who makes them, who creates for whom, how possessions start and finish, and how lineups perform.
 
 ## Requirements
 

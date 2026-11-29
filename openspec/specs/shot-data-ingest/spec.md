@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Keeps an accurate, current record of every LSU field-goal attempt and a power-conference shot baseline (with an SEC-only view), pulled from ESPN and committed to the repository as JSON.
+Keeps an accurate, current record of every LSU and New Orleans Pelicans field-goal attempt and possession, plus the baselines they're compared with (power conferences, all of Division I and SEC only for LSU; the NBA average for the Pelicans), pulled from ESPN and committed to the repository as JSON.
 
 ## Requirements
 

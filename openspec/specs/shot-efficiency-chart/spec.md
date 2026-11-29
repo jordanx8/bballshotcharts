@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Shows where LSU players shoot and how efficient they are from each area of the court compared with the power-conference or SEC average, so viewers can spot strengths and weaknesses at a glance.
+Shows where LSU or New Orleans Pelicans players shoot and how efficient they are from each area of the court, on that league's court, compared with the selected baseline (the power-conference, Division I or SEC average for LSU; the NBA average for the Pelicans), so viewers can spot strengths and weaknesses at a glance.
 
 ## Requirements
 
