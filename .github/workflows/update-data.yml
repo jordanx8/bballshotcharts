@@ -2,8 +2,9 @@ name: Update data
 
 on:
   schedule:
-    # 10:00 UTC (4-5 AM Central) every day, November through April.
-    - cron: "0 10 * 11,12,1,2,3,4 *"
+    # 10:00 UTC (4-5 AM Central) every day, October through April (October for
+    # the NBA's opening weeks; college games start in November).
+    - cron: "0 10 * 10,11,12,1,2,3,4 *"
   workflow_dispatch:
     inputs:
       season:

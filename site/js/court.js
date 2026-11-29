@@ -1,4 +1,5 @@
-// NCAA men's half court in feet, rim at the origin, baseline at the top.
+// Half court in feet, rim at the origin, baseline at the top. NCAA men's lines
+// by default; setCourtGeometry() switches the 3-point line and lane for the NBA.
 // SVG y grows toward half court, matching ESPN's y (feet from the rim).
 
 const NS = "http://www.w3.org/2000/svg";
@@ -17,6 +18,12 @@ export const COURT = {
   arc3: 22.1458,        // 22' 1.75"
   corner3: 21.6563,     // 21' 7.875"
 };
+
+// League lines from data/teams.json: {arc3, corner3, laneHalf}. Everything else
+// (rim, backboard, free-throw line, restricted area) is the same in both.
+export function setCourtGeometry(g = {}) {
+  for (const k of ["arc3", "corner3", "laneHalf"]) if (typeof g[k] === "number") COURT[k] = g[k];
+}
 
 export const VIEWBOX = {
   x: -COURT.halfWidth - 0.5,

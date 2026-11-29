@@ -1,13 +1,14 @@
 """On-disk data layout and deterministic rebuilds.
 
-data/
+<root>/                        data/ for LSU (college), data/nba/ for the Pelicans
   meta.json
   <season>/
     conferences.json           baseline conference membership used this season
     games.json                 every completed game seen on a baseline team's schedule
-    games/<gameId>.json        per-game LSU shots + per-conference cell counts
-    lsu/shots.json             all LSU field-goal attempts, rebuilt from games/
-    baseline/<id>.json         published baselines (power, sec), rebuilt from games/
+    games/<gameId>.json        per-game team shots + per-conference cell counts
+    <team>/shots.json          all of the team's field-goal attempts, rebuilt from games/
+    <team>/possessions.json    every possession in the team's games
+    baseline/<id>.json         published baselines for the league, rebuilt from games/
 
 Each per-game file is overwritten whenever that game is re-fetched, and the
 aggregates are always rebuilt from those files, so reprocessing never
@@ -22,16 +23,24 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .espn import BASELINE_CONFERENCES, LSU_ID, POSITIONS, POWER_CONFERENCES, GameResult
+from .espn import BASELINE_CONFERENCES, POSITIONS, POWER_CONFERENCES, GameResult
+from .teams import LSU, Team
 
 SCHEMA = 5
 
-# Published baselines: id -> (label, short label, conferences summed; None = all).
-BASELINES = {
-    "power": ("Power conferences", "Power avg", POWER_CONFERENCES),
-    "sec": ("SEC only", "SEC avg", ("SEC",)),
-    "d1": ("All Division I", "D1 avg", None),
+# Published baselines per league: id -> (label, short label, conferences summed; None = all).
+BASELINES_BY_LEAGUE = {
+    "ncaam": {
+        "power": ("Power conferences", "Power avg", POWER_CONFERENCES),
+        "sec": ("SEC only", "SEC avg", ("SEC",)),
+        "d1": ("All Division I", "D1 avg", None),
+    },
+    "nba": {
+        "nba": ("NBA average", "NBA avg", None),
+    },
 }
+BASELINES = BASELINES_BY_LEAGUE["ncaam"]
+NBA_CONFERENCE = "NBA"     # the single membership key for NBA teams
 POSITION_NAMES = {"G": "guards", "F": "forwards", "C": "centers"}
 
 DELETE = object()   # marker in build_outputs: remove this path
@@ -46,15 +55,18 @@ def membership_hash(membership: dict) -> str:
     return hashlib.sha256(canon.encode()).hexdigest()[:12]
 
 
-def game_payload(result: GameResult, membership: str, lsu_possessions: list | None = None) -> dict:
+def game_payload(result: GameResult, membership: str, lsu_possessions: list | None = None,
+                 team: Team = LSU) -> dict:
+    """Per-game file. The tracked team's rows are keyed "<team id>_shots" and
+    "<team id>_possessions" ("lsu_shots" for LSU, as before)."""
     return {
-        "lsu_possessions": lsu_possessions,
+        f"{team.id}_possessions": lsu_possessions,
         "schema": SCHEMA,
         "membership": membership,
         "game_id": result.game_id,
         "date": result.date,
         "teams": result.teams,
-        "lsu_shots": result.lsu_shots,
+        f"{team.id}_shots": result.lsu_shots,
         "cells": result.cells,
         "fga": result.fga,
         "excluded": result.excluded,
@@ -62,8 +74,12 @@ def game_payload(result: GameResult, membership: str, lsu_possessions: list | No
 
 
 class SeasonStore:
-    def __init__(self, data_dir: Path, season: int | str):
-        self.data_dir = Path(data_dir)
+    def __init__(self, data_dir: Path, season: int | str, team: Team = LSU):
+        self.team = team
+        self.baselines = BASELINES_BY_LEAGUE[team.league.id]
+        # data_dir is the top data folder; each league keeps its own root (and meta.json).
+        sub = team.league.data_subdir
+        self.data_dir = Path(data_dir) / sub if sub else Path(data_dir)
         self.season = str(season)
         self.season_dir = self.data_dir / self.season
 
@@ -129,10 +145,10 @@ class SeasonStore:
                 "games": games, "fga": fga, "excluded": excluded}
 
     @classmethod
-    def build_baselines(cls, payloads: list[dict]) -> dict:
+    def build_baselines(cls, payloads: list[dict], baselines: dict = BASELINES) -> dict:
         """{file id: baseline} for each baseline, all positions and per position."""
         out = {}
-        for bid, (label, short, confs) in BASELINES.items():
+        for bid, (label, short, confs) in baselines.items():
             conf_list = sorted({c for p in payloads for c in p["fga"]}) if confs is None else list(confs)
             out[bid] = {"id": bid, "label": label, "short": short, "conferences": conf_list,
                         "position": None, **cls._sum_baseline(payloads, confs)}
@@ -146,25 +162,26 @@ class SeasonStore:
         return out
 
     @staticmethod
-    def build_lsu(payloads: list[dict]) -> dict:
-        shots = [s for p in payloads for s in p["lsu_shots"]]
+    def build_shots(payloads: list[dict], team: Team = LSU) -> dict:
+        shots = [s for p in payloads for s in p.get(f"{team.id}_shots") or []]
         shots.sort(key=lambda s: (s["date"], s["game_id"], s["seq"]))
-        return {"columns_note": "one row per LSU field-goal attempt", "shots": shots}
+        return {"columns_note": f"one row per {team.short} field-goal attempt", "shots": shots}
 
     @staticmethod
-    def build_possessions(payloads: list[dict]) -> dict:
-        """Every possession in LSU games, with game fields for filtering."""
+    def build_possessions(payloads: list[dict], team: Team = LSU) -> dict:
+        """Every possession in the team's games, with game fields for filtering."""
         rows = []
         for p in sorted(payloads, key=lambda p: (p["date"], p["game_id"])):
-            if not p.get("lsu_possessions"):
+            if not p.get(f"{team.id}_possessions"):
                 continue
-            lsu = p["teams"].get(LSU_ID)
-            home_away = lsu["home_away"] if lsu else None
-            opponent = next((t["abbr"] for tid, t in p["teams"].items() if tid != LSU_ID), None)
-            for r in p["lsu_possessions"]:
+            mine = p["teams"].get(team.espn_id)
+            home_away = mine["home_away"] if mine else None
+            opponent = next((t["abbr"] for tid, t in p["teams"].items() if tid != team.espn_id), None)
+            for r in p[f"{team.id}_possessions"]:
                 rows.append({"game_id": p["game_id"], "date": p["date"], "opponent": opponent,
                              "home_away": home_away, **r})
-        return {"columns_note": "one row per possession in LSU games (team LSU or OPP)", "possessions": rows}
+        return {"columns_note": f"one row per possession in {team.short} games (team {team.code} or OPP)",
+                "possessions": rows}
 
     def build_outputs(self, index: dict, new_payloads: dict, membership: dict,
                       now: datetime | None = None, groups: dict | None = None) -> dict:
@@ -184,11 +201,12 @@ class SeasonStore:
         outputs[self.season_dir / "games.json"] = dumps({"games": games})
 
         payloads = self.processed_payloads(index, new_payloads)
-        lsu = self.build_lsu(payloads)
-        baselines = self.build_baselines(payloads)
-        outputs[self.season_dir / "lsu" / "shots.json"] = dumps(lsu)
-        poss = self.build_possessions(payloads)
-        outputs[self.season_dir / "lsu" / "possessions.json"] = dumps(poss)
+        team = self.team
+        shots = self.build_shots(payloads, team)
+        baselines = self.build_baselines(payloads, self.baselines)
+        outputs[self.season_dir / team.id / "shots.json"] = dumps(shots)
+        poss = self.build_possessions(payloads, team)
+        outputs[self.season_dir / team.id / "possessions.json"] = dumps(poss)
         for bid, b in baselines.items():
             outputs[self.season_dir / "baseline" / f"{bid}.json"] = dumps(b)
 
@@ -203,8 +221,8 @@ class SeasonStore:
         season_meta = {
             "games_processed": sum(1 for g in games if g.get("processed")),
             "games_unprocessed": sum(1 for g in games if not g.get("processed")),
-            "lsu_fga": len(lsu["shots"]),
-            "lsu_possessions": sum(1 for r in poss["possessions"] if r["team"] == "LSU"),
+            f"{team.id}_fga": len(shots["shots"]),
+            f"{team.id}_possessions": sum(1 for r in poss["possessions"] if r["team"] == team.code),
             "baselines": {
                 bid: {
                     **{k: baselines[bid][k] for k in ("label", "short", "games", "fga", "excluded")},
@@ -212,7 +230,7 @@ class SeasonStore:
                                         for k in ("label", "short", "games", "fga", "excluded")}
                                   for pos in POSITIONS},
                 }
-                for bid in BASELINES
+                for bid in self.baselines
             },
         }
         if meta.get("seasons", {}).get(self.season) != season_meta:

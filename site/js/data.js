@@ -1,5 +1,8 @@
-// Shared by the shot charts page and the Insights page: data loading, the
-// filter bar, browser-storage preferences and URL state.
+// Shared by the shot charts page and the Insights page: the team, data
+// loading, the filter bar, browser-storage preferences and URL state.
+
+import { setCourtGeometry } from "./court.js";
+import { setZoneGeometry } from "./zones.js";
 
 const STORE_PREFIX = "lsu-shot-charts.";
 
@@ -25,6 +28,45 @@ export async function getJSON(path) {
   return res.json();
 }
 
+// ---------- teams ----------
+// data/teams.json: {default, teams: {id: {name, short, code, league, data}},
+// leagues: {id: {name, period, periods, baselines, court}}}.
+
+// Which team to show: the address wins; a link that carries other selections
+// but no team predates the toggle, so it opens the default team (LSU); a bare
+// address opens the team the viewer last chose.
+export function resolveTeam(search, recallFn, registry) {
+  const q = new URLSearchParams(search || "");
+  const known = (id) => id != null && Object.hasOwn(registry.teams, id);
+  if (known(q.get("team"))) return q.get("team");
+  const hasSelections = Object.keys(URL_KEYS).some((k) => q.has(k));
+  if (!hasSelections) {
+    const saved = recallFn("team");
+    if (known(saved)) return saved;
+  }
+  return registry.default;
+}
+
+// The team's record plus its league, for pages to read.
+export function teamInfo(registry, id) {
+  const t = registry.teams[id];
+  return { id, ...t, league: { id: t.league, ...registry.leagues[t.league] } };
+}
+
+// "1st half", "3rd quarter", "OT", "OT2" for a period number.
+const ORDINAL = ["", "1st", "2nd", "3rd", "4th"];
+export function periodLabel(n, league = { period: "half", periods: 2 }) {
+  if (n > league.periods) return `OT${n - league.periods > 1 ? n - league.periods : ""}`;
+  return `${ORDINAL[n] || `${n}th`} ${league.period}`;
+}
+
+// The period filter's options for a league: everything, each regulation period, overtime.
+export function periodOptions(league = { period: "half", periods: 2 }) {
+  const all = league.periods === 2 ? "Both" : "All";
+  return [["", all], ...Array.from({ length: league.periods }, (_, i) => [String(i + 1), periodLabel(i + 1, league)]),
+    ["ot", "Overtime"]];
+}
+
 export function baselineChoices(meta, season) {
   const b = (meta.seasons[season] || {}).baselines || {};
   const ids = Object.keys(b).sort((x, y) => (x === "power" ? -1 : y === "power" ? 1 : x.localeCompare(y)));
@@ -37,7 +79,7 @@ export function applyFilters(shots, f) {
     if (f.player && s.shooter_id !== f.player) return false;
     if (f.game && s.game_id !== f.game) return false;
     if (f.venue && s.home_away !== f.venue) return false;
-    if (f.half === "ot" ? s.half <= 2 : f.half && s.half !== Number(f.half)) return false;
+    if (f.half === "ot" ? s.half <= (f.periods || 2) : f.half && s.half !== Number(f.half)) return false;
     if (f.assist === "assisted" && !(s.made && s.assister_id)) return false;
     if (f.assist === "unassisted" && !(s.made && !s.assister_id)) return false;
     return true;
@@ -69,6 +111,7 @@ export function readState(search, recallFn = recall) {
   const get = (k) => (q.has(k) ? q.get(k) : null);
   const samepos = get("samepos");
   return {
+    team: get("team"),
     season: get("season"),
     base: get("base") ?? recallFn("baseline") ?? "power",
     samePos: samepos != null ? samepos === "1" : recallFn("samePos") === "1",
@@ -82,6 +125,7 @@ export function readState(search, recallFn = recall) {
 
 export function stateQuery(s) {
   const q = new URLSearchParams();
+  if (s.team) q.set("team", s.team);
   if (s.season) q.set("season", s.season);
   if (s.base) q.set("base", s.base);
   if (s.samePos) q.set("samepos", "1");
@@ -114,7 +158,7 @@ const FILTER_BAR = `
       <option value="away">Away</option><option value="neutral">Neutral</option>
     </select>
   </label>
-  <label class="filter"><span>Half</span>
+  <label class="filter"><span id="f-half-label">Half</span>
     <select id="f-half">
       <option value="">Both</option><option value="1">1st half</option>
       <option value="2">2nd half</option><option value="ot">Overtime</option>
@@ -129,7 +173,7 @@ const FILTER_BAR = `
   </label>`;
 
 const SAMEPOS = `
-  <label class="toggle" id="samepos-wrap" hidden title="Compare this player with players at the same position (guards, forwards or centers) from the conferences in Compare with.">
+  <label class="toggle" id="samepos-wrap" hidden title="Compare this player with players at the same position (guards, forwards or centers) in the Compare with baseline.">
     <input type="checkbox" id="f-samepos"> <span id="samepos-label">Same position</span>
   </label>`;
 
@@ -148,11 +192,16 @@ export function setOptions(select, options, keep) {
 // Owns the shared filters and the loaded data. `state` gets meta, season,
 // shots, baseline, cells and samePos; `onChange` re-renders the page.
 export class Selection {
-  constructor(state, { container, extras = "", onChange, onError }) {
+  // page: "Shot Charts" or "Insights", for the team-named title and heading.
+  // carry(): extra query parameters to keep when switching team (e.g. dots).
+  constructor(state, { container, extras = "", onChange, onError, page = "", carry = () => ({}) }) {
     this.state = state;
     this.onChange = onChange;
     this.onError = onError;
+    this.page = page;
+    this.carry = carry;
     this.cache = {};
+    this.team = null;
     // Shared controls, then this page's own extras. A page can place the Same
     // position toggle with a <!--samepos--> marker; otherwise it goes last.
     const tail = extras.includes("<!--samepos-->") ? extras.replace("<!--samepos-->", SAMEPOS) : extras + SAMEPOS;
@@ -166,6 +215,7 @@ export class Selection {
       venue: $("f-venue").value,
       half: $("f-half").value,
       assist: $("f-assist").value,
+      periods: this.team ? this.team.league.periods : 2,
     };
   }
 
@@ -175,12 +225,56 @@ export class Selection {
 
   // Shared selection state, for the URL and navigation links.
   snapshot() {
-    return { season: this.state.season, base: $("f-baseline").value, samePos: this.state.samePos, ...this.filters() };
+    return { team: this.team ? this.team.id : null, season: this.state.season, base: $("f-baseline").value,
+      samePos: this.state.samePos, ...this.filters() };
+  }
+
+  // Pick the team, set the court lines and headings, and draw the team toggle.
+  // Runs before any team data loads, so the toggle works even when it can't.
+  async initTeam() {
+    const registry = await getJSON("data/teams.json");
+    const id = resolveTeam(location.search, recall, registry);
+    const team = teamInfo(registry, id);
+    this.team = team;
+    this.state.team = team;
+    setCourtGeometry(team.league.court);
+    setZoneGeometry(team.league.court);
+    const name = `${team.short} ${this.page}`.trim();
+    document.title = name;
+    const h1 = document.querySelector("h1");
+    if (h1) h1.textContent = name;
+    $("f-half-label").textContent = team.league.period === "half" ? "Half" : "Quarter";
+    setOptions($("f-half"), periodOptions(team.league), "");
+    this.drawTeamSwitch(registry);
+  }
+
+  drawTeamSwitch(registry) {
+    const box = $("team-switch");
+    if (!box) return;
+    box.replaceChildren(...Object.entries(registry.teams).map(([id, t]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(id === this.team.id));
+      b.dataset.team = id;
+      b.textContent = t.name;
+      b.addEventListener("click", () => {
+        if (id === this.team.id) return;
+        remember("team", id);
+        // A new team starts from its own defaults; view settings (chart view,
+        // minimums) live in browser storage and carry over by themselves.
+        const q = new URLSearchParams({ team: id, ...this.carry() });
+        location.assign(`${location.pathname}?${q}`);
+      });
+      return b;
+    }));
   }
 
   async init() {
     const s = this.state;
-    s.meta = await getJSON("data/meta.json");
+    await this.initTeam();
+    remember("team", this.team.id);
+    s.meta = await getJSON(`${this.team.data}/meta.json`);
     const seasons = Object.keys(s.meta.seasons || {}).sort((a, b) => b - a);
     if (!seasons.length) throw new Error("no seasons");
     const want = readState(location.search);
@@ -193,10 +287,13 @@ export class Selection {
 
   async loadSeason(season, want = null) {
     const s = this.state;
-    const shots = await getJSON(`data/${season}/lsu/shots.json`);
+    const shots = await getJSON(`${this.team.data}/${season}/${this.team.id}/shots.json`);
     s.season = season;
     s.shots = shots.shots;
-    setOptions($("f-baseline"), baselineChoices(s.meta, season), want ? want.base : $("f-baseline").value);
+    const choices = baselineChoices(s.meta, season);
+    setOptions($("f-baseline"), choices, want ? want.base : $("f-baseline").value);
+    // A single option stays visible, so its label still names the baseline.
+    $("f-baseline").disabled = choices.length < 2;
     this.buildOptions();
     if (want) {
       for (const [id, v] of [["f-player", want.player], ["f-game", want.game], ["f-venue", want.venue],
@@ -237,7 +334,7 @@ export class Selection {
     const s = this.state;
     const id = this.baselineId();
     const key = `${s.season}/${id}`;
-    if (!this.cache[key]) this.cache[key] = await getJSON(`data/${s.season}/baseline/${id}.json`);
+    if (!this.cache[key]) this.cache[key] = await getJSON(`${this.team.data}/${s.season}/baseline/${id}.json`);
     s.baseline = this.cache[key];
     s.cells = s.baseline.cells;
   }

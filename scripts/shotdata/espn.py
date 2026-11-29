@@ -24,6 +24,8 @@ BASELINE_CONFERENCES = {
 POWER_CONFERENCES = tuple(BASELINE_CONFERENCES)
 D1_GROUP = 50          # ESPN standings group for all of NCAA Division I
 MIN_D1_TEAMS = 300     # fewer than this means a broken response, not a real season
+NBA_TEAMS = 30         # an NBA team list with fewer means a broken response
+REGULAR_SEASON = 2     # ESPN season type: 1 preseason, 2 regular season (NBA Cup included), 3 playoffs
 
 # The rim sits 5.25 ft in front of the baseline; the full court is 94 ft long.
 COORD_X_RANGE = (0, 50)
@@ -69,6 +71,7 @@ class ScheduledGame:
     start: str         # ISO start time from ESPN
     completed: bool
     team_ids: tuple    # both competitors' team ids
+    season_type: int | None = None   # ESPN seasonType.type, when the schedule gives it
 
 
 def parse_schedule(schedule: dict) -> list[ScheduledGame]:
@@ -82,8 +85,26 @@ def parse_schedule(schedule: dict) -> list[ScheduledGame]:
             start=_require(ev, "date"),
             completed=bool(_require(comp, "status.type.completed")),
             team_ids=tuple(str(_require(c, "team.id")) for c in competitors),
+            season_type=(ev.get("seasonType") or {}).get("type"),
         ))
     return games
+
+
+def parse_nba_teams(resp: dict) -> list[str]:
+    """ESPN NBA teams list -> sorted team ids; fewer than 30 teams is a broken response."""
+    try:
+        teams = resp["sports"][0]["leagues"][0]["teams"]
+    except (KeyError, IndexError, TypeError):
+        raise SourceFormatError("NBA teams: missing field 'sports.0.leagues.0.teams'") from None
+    ids = set()
+    for t in teams:
+        try:
+            ids.add(str(t["team"]["id"]))
+        except (KeyError, TypeError):
+            raise SourceFormatError("NBA teams: missing field 'team.id'") from None
+    if len(ids) < NBA_TEAMS:
+        raise SourceFormatError(f"NBA teams list only {len(ids)} teams (expected {NBA_TEAMS})")
+    return sorted(ids, key=int)
 
 
 @dataclass
@@ -190,8 +211,17 @@ def points_attempted(play: dict):
     return pa if pa in (2, 3) else None
 
 
-def parse_game(summary: dict, team_conf: dict, lsu_id: str = LSU_ID) -> GameResult:
-    """team_conf maps team id -> baseline conference; other teams are ignored."""
+def is_missed_heave(play: dict) -> bool:
+    """A missed end-of-period heave, which the NBA doesn't count as a field-goal attempt."""
+    return "heave" in (play.get("type", {}).get("text") or "").lower() and not play.get("scoringPlay")
+
+
+def parse_game(summary: dict, team_conf: dict, lsu_id: str = LSU_ID,
+               count_missed_heaves: bool = True) -> GameResult:
+    """team_conf maps team id -> baseline conference; other teams are ignored.
+
+    With count_missed_heaves=False (the NBA), missed heaves are left out of the
+    shot records and baseline totals, as they are from the box score."""
     comp = _require(summary, "header.competitions.0")
     game_id = str(_require(comp, "id"))
     neutral = bool(comp.get("neutralSite", False))
@@ -216,6 +246,8 @@ def parse_game(summary: dict, team_conf: dict, lsu_id: str = LSU_ID) -> GameResu
     for seq, play in enumerate(plays):
         pa = points_attempted(play)
         if pa is None:
+            continue
+        if not count_missed_heaves and is_missed_heave(play):
             continue
         team_id = str(_require(play, "team.id"))
         made = bool(_require(play, "scoringPlay"))

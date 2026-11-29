@@ -19,7 +19,7 @@ const GROUP_TITLES = { 5: "Five-man units", 4: "Four-man groups", 3: "Three-man 
 const GROUP_NOUN = { 5: ["unit", "units"], 4: ["group", "groups"], 3: ["group", "groups"], 2: ["pair", "pairs"] };
 let groupSize = 5;
 const groupMin = { ...GROUP_MIN_DEFAULTS };
-const possCache = {};   // season -> possessions (or null when unavailable)
+const possCache = {};   // season -> possessions (or null when unavailable); the page reloads to switch team
 
 const fmt2 = (v) => (v == null ? "–" : v.toFixed(2));
 const fmtSigned2 = (v) => (v == null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}`);
@@ -217,7 +217,7 @@ function renderQualityTable(rows, team) {
 
 function renderQuality(shots) {
   const short = state.baseline.short;
-  const { players, team } = qualityRows(shots, state.cells);
+  const { players, team } = qualityRows(shots, state.cells, undefined, state.team.short);
   $("q-sub").textContent = `${team.fga} attempts · ${fmt2(team.pps)} points per shot, ${fmt2(team.xpps)} expected vs ${short} · ${fmtSigned1(team.added)} points added`;
   $("q-table").tHead.rows[0].cells[3].textContent = `Expected (${short})`;
   renderScatter(players, team, short);
@@ -334,7 +334,7 @@ const lastName = (n) => String(n || "?").split(" ").filter((w) => !/^(Jr\.|Sr\.|
 async function loadPossessions(season) {
   if (!(season in possCache)) {
     try {
-      possCache[season] = (await getJSON(`data/${season}/lsu/possessions.json`)).possessions;
+      possCache[season] = (await getJSON(`${state.team.data}/${season}/${state.team.id}/possessions.json`)).possessions;
     } catch {
       possCache[season] = null;
     }
@@ -343,9 +343,9 @@ async function loadPossessions(season) {
 }
 
 function renderContext(rows, shots, f, names) {
-  const t = contextTable(rows);
+  const t = contextTable(rows, state.team.league.period);
   const who = f.player ? ` with ${names.get(f.player) || "this player"} on the floor` : "";
-  $("p-sub").textContent = `${t.total.poss} LSU possessions${who} · ${fmt2(t.total.ppp)} points per possession`;
+  $("p-sub").textContent = `${t.total.poss} ${state.team.short} possessions${who} · ${fmt2(t.total.ppp)} points per possession`;
   const line = (label, r, cls) => {
     const tr = document.createElement("tr");
     if (cls) tr.className = cls;
@@ -361,7 +361,7 @@ function renderContext(rows, shots, f, names) {
   $("p-context").tBodies[0].replaceChildren(...t.rows.map((r) => line(r.label, r)), scRow);
   $("p-context").tFoot.replaceChildren(line("All possessions", t.total));
 
-  const types = playTypeTable(shots, 10);
+  const types = playTypeTable(shots, 10, state.team.league.id);
   $("p-types").tBodies[0].replaceChildren(...types.map((r) => {
     const tr = document.createElement("tr");
     if (r.thin) tr.className = "thin";
@@ -381,12 +381,12 @@ function renderLineups(rows, f, names) {
   const [one, many] = GROUP_NOUN[size];
   const units = groupTable(rows, { size, minPoss, player: f.player });
   const all = groupTable(rows, { size, minPoss: 1, player: f.player });
-  const lsuPoss = rows.filter((p) => p.team === "LSU").length;
+  const lsuPoss = rows.filter((p) => p.team !== "OPP").length;
   $("l-units-title").textContent = GROUP_TITLES[size];
   $("l-units-player-th").textContent = size === 5 ? "Lineup" : "Players";
   $("l-min").value = String(minPoss);
   for (const b of $("l-size").querySelectorAll("button")) b.setAttribute("aria-checked", String(Number(b.dataset.size) === size));
-  $("l-sub").textContent = `${all.length} ${size === 5 ? "five-man units" : GROUP_TITLES[size].toLowerCase()} used${f.player ? ` with ${names.get(f.player) || "this player"}` : ""} · ${lsuPoss} LSU and ${rows.length - lsuPoss} opponent possessions`;
+  $("l-sub").textContent = `${all.length} ${size === 5 ? "five-man units" : GROUP_TITLES[size].toLowerCase()} used${f.player ? ` with ${names.get(f.player) || "this player"}` : ""} · ${lsuPoss} ${state.team.short} and ${rows.length - lsuPoss} opponent possessions`;
   $("l-units").tBodies[0].replaceChildren(...units.map((u) => {
     const tr = document.createElement("tr");
     const td = cell(tr, u.players.map((id) => lastName(names.get(id) || id)).join(", "), "name lineup");
@@ -446,11 +446,12 @@ function render() {
 }
 
 async function main() {
-  sel = new Selection(state, { container: $("filters"), onChange: render, onError: showStatus });
+  sel = new Selection(state, { container: $("filters"), onChange: render, onError: showStatus, page: "Insights" });
   try {
     await sel.init();
   } catch {
-    showStatus("Shot data is unavailable right now. Please try again later.");
+    showStatus(sel.team ? `${sel.team.name} data is unavailable right now. Please try again later, or switch team above.`
+      : "Shot data is unavailable right now. Please try again later.");
     return;
   }
   const saved = Number(recall("insMin"));

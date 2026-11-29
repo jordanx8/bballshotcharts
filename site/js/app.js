@@ -4,7 +4,7 @@ import { zoneAt, zoneTable } from "./zones.js";
 import { ZoneMap } from "./zonemap.js";
 import { HeatMap } from "./heatmap.js";
 import { attemptsNear } from "./heat.js";
-import { Selection, applyFilters, fmtDate, recall, remember, seasonLabel } from "./data.js";
+import { Selection, applyFilters, fmtDate, periodLabel, recall, remember, seasonLabel } from "./data.js";
 
 const $ = (id) => document.getElementById(id);
 const MIN_FGA_RANGE = [1, 50];
@@ -45,7 +45,7 @@ const fmtPct1 = (v) => (v == null ? "–" : `${(v * 100).toFixed(1)}%`);
 const fmtPts = (v) => (v == null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}`);
 
 function halfLabel(h) {
-  return h === 1 ? "1st half" : h === 2 ? "2nd half" : `OT${h > 3 ? h - 2 : ""}`;
+  return periodLabel(h, state.team ? state.team.league : undefined);
 }
 
 // ---------- color ----------
@@ -118,13 +118,13 @@ function render() {
   $("legend").hidden = state.view !== "hex";
   $("legend-zones").hidden = !zonesView;
   $("legend-heat").hidden = !heatView;
-  for (const b of document.querySelectorAll(".view-switch button")) {
+  for (const b of document.querySelectorAll(".view-switch button[data-view]")) {
     b.setAttribute("aria-checked", String(b.dataset.view === state.view));
   }
 
   // Title and subtitle
   const playerOpt = $("f-player").selectedOptions[0];
-  $("chart-title").textContent = f.player ? playerOpt.textContent.replace(/ \(\d+\)$/, "") : "LSU, whole team";
+  $("chart-title").textContent = f.player ? playerOpt.textContent.replace(/ \(\d+\)$/, "") : `${state.team.short}, whole team`;
   const made = shots.reduce((a, s) => a + (s.made ? 1 : 0), 0);
   const pts = shots.reduce((a, s) => a + s.pts, 0);
   $("chart-sub").textContent = shots.length
@@ -394,11 +394,16 @@ async function main() {
     showStatus("The chart library couldn't load. Check your connection and refresh the page.");
     return;
   }
-  sel = new Selection(state, { container: $("filters"), extras: CHART_EXTRAS, onChange: render, onError: showStatus });
+  sel = new Selection(state, {
+    container: $("filters"), extras: CHART_EXTRAS, onChange: render, onError: showStatus, page: "Shot Charts",
+    // The dot layer isn't remembered, so it rides along when switching team.
+    carry: () => ($("f-dots").checked ? { dots: "1" } : {}),
+  });
   try {
     await sel.init();
   } catch {
-    showStatus("Shot data is unavailable right now. Please try again later.");
+    showStatus(sel.team ? `${sel.team.name} data is unavailable right now. Please try again later, or switch team above.`
+      : "Shot data is unavailable right now. Please try again later.");
     return;
   }
 
@@ -406,6 +411,7 @@ async function main() {
   state.view = ["hex", "zones", "heat"].includes(savedView) ? savedView : "hex";
   state.minFga = clampMin(recall("minFga") ?? CONFIG.minZoneFga);
   $("f-min").value = String(state.minFga);
+  if (new URLSearchParams(location.search).get("dots") === "1") $("f-dots").checked = true;
 
   $("status").hidden = true;
   $("content").hidden = false;
@@ -414,7 +420,7 @@ async function main() {
   sel.changed();
 
   $("f-dots").addEventListener("change", render);
-  for (const b of document.querySelectorAll(".view-switch button")) {
+  for (const b of document.querySelectorAll(".view-switch button[data-view]")) {
     b.addEventListener("click", () => {
       state.view = b.dataset.view;
       remember("view", state.view);

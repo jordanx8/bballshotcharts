@@ -17,7 +17,7 @@ def game(plays, starters=("a", "b", "c", "d", "e"), score=None):
     return {"header": {"competitions": [comp]}, "boxscore": {"players": players}, "plays": plays}
 
 
-def P(clock, team, typ, text="", made=False, value=0, pa=None, who=None, half=1):
+def P(clock, team, typ, text="", made=False, value=0, pa=None, who=None, half=1, who2=None):
     p = {"period": {"number": half}, "clock": {"displayValue": clock}, "type": {"text": typ}, "text": text}
     if team:
         p["team"] = {"id": team}
@@ -30,6 +30,8 @@ def P(clock, team, typ, text="", made=False, value=0, pa=None, who=None, half=1)
         p["pointsAttempted"] = pa
     if who:
         p["participants"] = [{"athlete": {"id": who}}]
+    if who2:
+        p["participants"].append({"athlete": {"id": who2}})
     return p
 
 
@@ -184,3 +186,31 @@ def test_lsu_shots_reference_possessions_and_rebuild_is_stable(tmp_path, load_fi
     before = {p: p.read_bytes() for p in sorted(tmp_path.rglob("*.json"))}
     assert store.write_outputs(store.build_outputs(index, {payload["game_id"]: payload}, membership, now=t)) == []
     assert {p: p.read_bytes() for p in sorted(tmp_path.rglob("*.json"))} == before
+
+
+def test_nba_rules_steal_in_turnover_text_and_enters_the_game():
+    g = build_possessions(game([
+        P("11:40", OPP, "Bad Pass\nTurnover", "x bad pass\nturnover (a steals)"),
+        P("11:36", LSU, "Driving Layup Shot", "a makes driving layup", made=True, value=2, pa=2),
+        P("11:20", LSU, "Substitution", "f enters the game for e", who="f", who2="e"),
+        P("45.3", OPP, "Jump Shot", "x misses jumper", pa=2, value=2),
+        P("44.0", LSU, "Defensive Rebound"),
+        P("40.1", LSU, "Jump Shot", "f misses jumper", pa=2, value=2),
+    ]))
+    recs = records(g)
+    mine = [r for r in recs if r["team"] == "LSU"]
+    assert mine[0]["start"] == "live_turnover" and mine[0]["context"] == "transition"
+    assert "f" in mine[1]["lineup"] and "e" not in mine[1]["lineup"]
+    assert mine[1]["start_clock"] == 44.0
+
+
+def test_nba_and_one_after_shooting_foul_stays_one_possession():
+    g = build_possessions(game([
+        P("11:40", LSU, "Driving Layup Shot", "a makes driving layup", made=True, value=2, pa=2),
+        P("11:40", OPP, "Shooting Foul", "x shooting foul"),
+        P("11:40", LSU, "Free Throw - 1 of 1", "a makes free throw 1 of 1", made=True, value=1, pa=1),
+        P("11:20", OPP, "Jump Shot", "x misses jumper", pa=2, value=2),
+    ]))
+    recs = records(g)
+    assert recs[0]["team"] == "LSU" and recs[0]["pts"] == 3 and recs[0]["fta"] == 1
+    assert recs[1]["team"] == "OPP"

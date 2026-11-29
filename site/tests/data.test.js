@@ -31,7 +31,7 @@ test("the URL wins over storage", () => {
 });
 
 test("stateQuery round-trips through readState", () => {
-  const state = { season: "2027", base: "d1", samePos: true, player: "5", game: "", venue: "away", half: "2", assist: "" };
+  const state = { team: "lsu", season: "2027", base: "d1", samePos: true, player: "5", game: "", venue: "away", half: "2", assist: "" };
   const back = readState(`?${stateQuery(state)}`, store({}));
   assert.deepEqual(back, state);
   assert.ok(!stateQuery(state).includes("game="), "empty filters are left out");

@@ -18,10 +18,29 @@ export function playType(desc, pa) {
   return pa === 3 ? "Catch-and-shoot 3" : "Mid-range jumper";
 }
 
-export function playTypeTable(shots, minFga = 10) {
+// NBA shots: ESPN's play text is often generic ("makes 2-foot two point
+// shot"), so the shot type ("Driving Finger Roll Layup", "Step Back Jump Shot")
+// decides. College keeps playType() on the text, unchanged.
+export function nbaPlayType(type, pa) {
+  const t = String(type || "").toLowerCase();
+  if (/\btip\b|putback/.test(t)) return "Tip-in";
+  if (/alley[ -]?oop/.test(t)) return "Alley-oop";
+  if (/\bdunk\b/.test(t)) return "Dunk";
+  if (/driving.*(lay ?up|finger roll)|lay ?up driving/.test(t)) return "Driving layup";
+  if (/lay ?up|finger roll/.test(t)) return "Layup";
+  if (/float/.test(t)) return "Floater";
+  if (/\bhook\b/.test(t)) return "Hook";
+  if (/step ?back/.test(t)) return pa === 3 ? "Step-back 3" : "Step-back 2";
+  if (/pull ?-?up/.test(t)) return pa === 3 ? "Pull-up 3" : "Pull-up 2";
+  if (/turnaround|fade ?away/.test(t)) return "Turnaround / fade-away";
+  return pa === 3 ? "Catch-and-shoot 3" : "Mid-range jumper";
+}
+
+// league: "nba" classifies by shot type; anything else by the play text.
+export function playTypeTable(shots, minFga = 10, league = "ncaam") {
   const groups = new Map();
   for (const s of shots) {
-    const k = playType(s.desc, s.pa);
+    const k = league === "nba" ? nbaPlayType(s.shot_type, s.pa) : playType(s.desc, s.pa);
     const g = groups.get(k) || { type: k, fga: 0, fgm: 0, pts: 0 };
     g.fga += 1;
     g.fgm += s.made ? 1 : 0;
@@ -41,7 +60,7 @@ export function filterPossessions(rows, f) {
   return rows.filter((p) => {
     if (f.game && p.game_id !== f.game) return false;
     if (f.venue && p.home_away !== f.venue) return false;
-    if (f.half === "ot" ? p.half <= 2 : f.half && p.half !== Number(f.half)) return false;
+    if (f.half === "ot" ? p.half <= (f.periods || 2) : f.half && p.half !== Number(f.half)) return false;
     if (f.player && !(p.lineup || []).includes(f.player)) return false;
     return true;
   });
@@ -52,8 +71,11 @@ const CONTEXTS = [
   ["after_stop", "Half court after a stop", (p) => p.context !== "transition"
     && ["def_rebound", "live_turnover", "dead_turnover", "dead_ball"].includes(p.start)],
   ["after_score", "After opponent score", (p) => p.context !== "transition" && p.start === "opp_score"],
-  ["period_start", "Start of a half", (p) => p.context !== "transition" && p.start === "period_start"],
+  ["period_start", "Start of a {period}", (p) => p.context !== "transition" && p.start === "period_start"],
 ];
+
+// The tracked team's rows are labelled with its code ("LSU", "NOP"); the other side is "OPP".
+const ours = (p) => p.team !== "OPP";
 
 function summarize(list, total) {
   const n = list.length;
@@ -62,11 +84,13 @@ function summarize(list, total) {
   return { poss: n, pts, share: total ? n / total : null, ppp: n ? pts / n : null, tovRate: n ? tov / n : null };
 }
 
-// LSU possessions by how they started. Rows partition the possessions; the
+// The team's possessions by how they started. Rows partition the possessions; the
 // second-chance row is a subset (possessions that included an offensive rebound).
-export function contextTable(rows) {
-  const lsu = rows.filter((p) => p.team === "LSU");
-  const out = CONTEXTS.map(([id, label, test]) => ({ id, label, ...summarize(lsu.filter(test), lsu.length) }))
+// period: "half" (college) or "quarter" (NBA), for the start-of-period row.
+export function contextTable(rows, period = "half") {
+  const lsu = rows.filter(ours);
+  const out = CONTEXTS.map(([id, label, test]) => ({ id, label: label.replace("{period}", period),
+    ...summarize(lsu.filter(test), lsu.length) }))
     .filter((r) => r.poss > 0);
   const oreb = lsu.filter((p) => p.oreb);
   const second = summarize(oreb, lsu.length);
@@ -105,7 +129,7 @@ export function groupTable(rows, { size = 5, minPoss = 25, player = "" } = {}) {
     for (const players of subsets(five, size)) {
       const key = players.join(",");
       const g = groups.get(key) || { key, players, offPoss: 0, offPts: 0, defPoss: 0, defPts: 0 };
-      if (p.team === "LSU") { g.offPoss += 1; g.offPts += p.pts; } else { g.defPoss += 1; g.defPts += p.pts; }
+      if (ours(p)) { g.offPoss += 1; g.offPts += p.pts; } else { g.defPoss += 1; g.defPts += p.pts; }
       groups.set(key, g);
     }
   }
@@ -133,7 +157,7 @@ export function onOffTable(rows) {
     const acc = { onOff: [0, 0], onDef: [0, 0], offOff: [0, 0], offDef: [0, 0] };
     for (const p of valid) {
       const on = p.lineup.includes(id);
-      const k = (on ? "on" : "off") + (p.team === "LSU" ? "Off" : "Def");
+      const k = (on ? "on" : "off") + (ours(p) ? "Off" : "Def");
       acc[k][0] += 1;
       acc[k][1] += p.pts;
     }

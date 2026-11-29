@@ -15,7 +15,9 @@ const RATING_FILL = {
   none: "var(--rate-none)",
 };
 
-const BREAK_Y = Math.sqrt(ARC.radius ** 2 - ARC.corner ** 2);
+// Where the arc meets its straight corner segment; read when drawn, since the
+// court geometry is set for the selected team's league at startup.
+const breakY = () => Math.sqrt(ARC.radius ** 2 - ARC.corner ** 2);
 const FAR = 200;
 const NARROW = new Set(["C3-L", "C3-R"]);
 // Labels are drawn at 10x size inside a group scaled by 0.1: browsers clamp
@@ -31,8 +33,8 @@ function circle(r) {
 // Region inside the 3-point line (down to the baseline).
 function inside3() {
   const c = ARC.corner;
-  return `M${-c},${COURT.baselineY - 1} L${-c},${fmt(BREAK_Y)} ` +
-    `A${ARC.radius},${ARC.radius} 0 0 0 ${c},${fmt(BREAK_Y)} L${c},${COURT.baselineY - 1} Z`;
+  return `M${-c},${COURT.baselineY - 1} L${-c},${fmt(breakY())} ` +
+    `A${ARC.radius},${ARC.radius} 0 0 0 ${c},${fmt(breakY())} L${c},${COURT.baselineY - 1} Z`;
 }
 
 // Wedge of angles from the rim: side "C" is |a| <= half; "L"/"R" are beyond it.
@@ -56,16 +58,16 @@ function zoneShapes() {
   const top = COURT.baselineY;
   const bottom = COURT.halfCourtY;
   const annulus = `${circle(G.outer)} ${circle(G.inner)}`;
-  const capAbove = `M${-ARC.corner},${fmt(BREAK_Y)} A${ARC.radius},${ARC.radius} 0 0 0 ${ARC.corner},${fmt(BREAK_Y)} Z`;
-  const above3 = `${rect(-halfW, BREAK_Y, 2 * halfW, bottom - BREAK_Y)} ${capAbove}`;
+  const capAbove = `M${-ARC.corner},${fmt(breakY())} A${ARC.radius},${ARC.radius} 0 0 0 ${ARC.corner},${fmt(breakY())} Z`;
+  const above3 = `${rect(-halfW, breakY(), 2 * halfW, bottom - breakY())} ${capAbove}`;
   return {
     "LT8": { d: circle(G.inner) },
     "MID8-L": { d: annulus, clip: wedge(G.midCenterHalfAngle, "L") },
     "MID8-C": { d: annulus, clip: wedge(G.midCenterHalfAngle, "C") },
     "MID8-R": { d: annulus, clip: wedge(G.midCenterHalfAngle, "R") },
     "LONG2": { d: `${inside3()} ${circle(G.outer)}` },
-    "C3-L": { d: rect(-halfW, top, halfW - ARC.corner, BREAK_Y - top) },
-    "C3-R": { d: rect(ARC.corner, top, halfW - ARC.corner, BREAK_Y - top) },
+    "C3-L": { d: rect(-halfW, top, halfW - ARC.corner, breakY() - top) },
+    "C3-R": { d: rect(ARC.corner, top, halfW - ARC.corner, breakY() - top) },
     "AB3-L": { d: above3, clip: wedge(G.threeCenterHalfAngle, "L") },
     "AB3-C": { d: above3, clip: wedge(G.threeCenterHalfAngle, "C") },
     "AB3-R": { d: above3, clip: wedge(G.threeCenterHalfAngle, "R") },

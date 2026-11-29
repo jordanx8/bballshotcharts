@@ -1,0 +1,53 @@
+{
+  "default": "lsu",
+  "leagues": {
+    "nba": {
+      "baselines": [
+        "nba"
+      ],
+      "court": {
+        "arc3": 23.75,
+        "corner3": 22.0,
+        "cornerBreak": 8.9,
+        "laneHalf": 8
+      },
+      "name": "NBA",
+      "period": "quarter",
+      "periods": 4
+    },
+    "ncaam": {
+      "baselines": [
+        "power",
+        "d1",
+        "sec"
+      ],
+      "court": {
+        "arc3": 22.1458,
+        "corner3": 21.6563,
+        "cornerBreak": 4.6,
+        "laneHalf": 6
+      },
+      "name": "NCAA men's",
+      "period": "half",
+      "periods": 2
+    }
+  },
+  "teams": {
+    "lsu": {
+      "code": "LSU",
+      "data": "data",
+      "espn_id": "99",
+      "league": "ncaam",
+      "name": "LSU Tigers",
+      "short": "LSU"
+    },
+    "nop": {
+      "code": "NOP",
+      "data": "data/nba",
+      "espn_id": "3",
+      "league": "nba",
+      "name": "New Orleans Pelicans",
+      "short": "Pelicans"
+    }
+  }
+}

@@ -1,5 +1,6 @@
-// Ten college-adapted shooting zones (an NBA-style zone chart with the five
-// long-2 slices merged, since college players rarely shoot long 2s).
+// Ten shooting zones (an NBA-style zone chart with the five long-2 slices
+// merged). The same zones serve both leagues; setZoneGeometry() moves the
+// 3-point boundaries to the selected league's line.
 //
 // Two vs three comes from the attempt itself (pa), never from location;
 // location only picks the zone within that family. Left/right are as drawn,
@@ -109,6 +110,13 @@ export function zoneTable(shots, cells, minFga = CONFIG.minZoneFga) {
 // Zone under a point on the court (court feet: X from the rim, Y toward half
 // court), from geometry alone. Used for pointer hit-testing; shots use classify().
 export const ARC = { radius: 22.1458, corner: 21.6563 };
+
+// League lines from data/teams.json: {arc3, corner3, cornerBreak}.
+export function setZoneGeometry(g = {}) {
+  if (typeof g.arc3 === "number") ARC.radius = g.arc3;
+  if (typeof g.corner3 === "number") ARC.corner = g.corner3;
+  if (typeof g.cornerBreak === "number") GEOMETRY.cornerBreak = g.cornerBreak;
+}
 
 export function zoneAt(X, Y) {
   const G = GEOMETRY;

@@ -3,18 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LSU Insights</title>
-  <meta name="description" content="Shot quality, assists, possessions and lineups for LSU men's basketball.">
+  <title>Insights</title>
+  <meta name="description" content="Shot quality, assists, possessions and lineups for LSU men's basketball and the New Orleans Pelicans.">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <main class="page">
-    <nav class="site-nav" aria-label="Pages">
-      <a data-nav="index.html" href="index.html">Shot charts</a>
-      <a data-nav="insights.html" href="insights.html" aria-current="page">Insights</a>
-    </nav>
+    <div class="top-bar">
+      <nav class="site-nav" aria-label="Pages">
+        <a data-nav="index.html" href="index.html">Shot charts</a>
+        <a data-nav="insights.html" href="insights.html" aria-current="page">Insights</a>
+      </nav>
+      <div class="view-switch team-switch" id="team-switch" role="radiogroup" aria-label="Team"></div>
+    </div>
     <header class="page-head">
-      <h1>LSU Insights</h1>
+      <h1>Insights</h1>
       <p class="subtitle">Who takes good shots and makes them, who creates for whom, which possessions work, and which lineups win.</p>
       <p class="freshness" id="freshness"></p>
     </header>
@@ -146,7 +149,7 @@
           </div>
         </div>
         <p class="note" id="l-filter-note" hidden>The Shots filter doesn't apply to possessions.</p>
-        <p class="explain">Ratings are points per 100 possessions: <strong>ORtg</strong> scored by LSU, <strong>DRtg</strong> allowed, <strong>Net</strong> the difference. Small samples swing a lot, so check the possession counts.</p>
+        <p class="explain">Ratings are points per 100 possessions: <strong>ORtg</strong> scored, <strong>DRtg</strong> allowed, <strong>Net</strong> the difference. Small samples swing a lot, so check the possession counts.</p>
         <h3 id="l-units-title">Five-man units</h3>
         <div class="table-scroll">
           <table class="data-table sortable" id="l-units">

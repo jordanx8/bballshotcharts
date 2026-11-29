@@ -1,16 +1,23 @@
-"""Rebuild every possession of an LSU game from ESPN's full play-by-play.
+"""Rebuild every possession of a tracked team's game (LSU or the Pelicans)
+from ESPN's full play-by-play.
 
-Rules (see the lsu-possessions design, D1-D3):
+Rules (see the lsu-possessions design, D1-D3, and pelicans-toggle D4):
 - A possession ends on a made field goal (after any and-one free throw), the
   last free throw of a trip being made, a defensive rebound by the other team,
-  a turnover, or the end of the half. An offensive rebound continues it.
+  a turnover, or the end of a period (a half in college; a quarter or
+  overtime in the NBA). An offensive rebound continues it.
 - Points are everything the team scores during it, including free throws.
 - Start: def_rebound, live_turnover (a steal), dead_turnover, opp_score,
   period_start (or dead_ball when a team rebound switches possession).
 - Context: transition when it started from a defensive rebound or a steal and
   its first action came within TRANSITION_SECS on the game clock.
-- Lineup: the five LSU players on the floor when it started, tracked from the
-  box-score starters and "subbing in/out" entries.
+- Lineup: the five tracked-team players on the floor when it started, tracked
+  from the box-score starters and substitutions: college "X subbing in" /
+  "X subbing out" plays, or NBA "A enters the game for B" plays (participant 0
+  comes in, participant 1 goes out).
+- A steal is a separate "Steal" play in college; the NBA only credits it inside
+  the turnover's text ("... turnover (X steals)"). Either makes the next
+  possession a live-ball turnover.
 """
 
 from __future__ import annotations
@@ -20,11 +27,21 @@ from dataclasses import dataclass, field
 
 TRANSITION_SECS = 8
 _FT_ORDER = re.compile(r"(\d+)\s+of\s+(\d+)", re.I)
+_ENTERS = re.compile(r"enters the game for", re.I)
+_STEALS = re.compile(r"\bsteals?\b", re.I)
 
 
 def _secs(clock: str) -> float:
+    """"M:SS" or, as the NBA shows the last minute, "SS.s"."""
+    if ":" not in clock:
+        return float(clock)
     m, s = clock.split(":")
     return int(m) * 60 + float(s)
+
+
+def _is_dead_ball_foul(typ: str) -> bool:
+    """A foul that isn't itself a turnover ("PersonalFoul", "Shooting Foul", ...)."""
+    return "Foul" in typ and "Turnover" not in typ
 
 
 def _is_fga(p: dict) -> bool:
@@ -51,7 +68,7 @@ class Possession:
     half: int
     start: str
     start_clock: float
-    lineup: list | None       # five LSU athlete ids, sorted (None if not exactly five)
+    lineup: list | None       # five tracked-team athlete ids, sorted (None if not exactly five)
     first_action: float | None = None
     end: str | None = None
     end_clock: float | None = None
@@ -78,7 +95,7 @@ class Possession:
 class GamePossessions:
     possessions: list
     play_possession: dict      # play index -> possession index
-    flagged: int               # LSU-lineup possessions without exactly five players
+    flagged: int               # possessions whose tracked-team lineup wasn't exactly five players
     points: dict               # team id -> possession points
 
 
@@ -146,11 +163,14 @@ def build_possessions(summary: dict, lsu_id: str = "99") -> GamePossessions:
 
         if typ == "Substitution":
             if team == lsu_id:
-                pid = str((p.get("participants") or [{}])[0].get("athlete", {}).get("id", ""))
-                if "subbing in" in text:
-                    on_floor.add(pid)
-                elif "subbing out" in text:
-                    on_floor.discard(pid)
+                ids = [str(x.get("athlete", {}).get("id", "")) for x in (p.get("participants") or [])]
+                if _ENTERS.search(text) and len(ids) >= 2:
+                    on_floor.discard(ids[1])     # NBA: "A enters the game for B"
+                    on_floor.add(ids[0])
+                elif ids and "subbing in" in text:
+                    on_floor.add(ids[0])
+                elif ids and "subbing out" in text:
+                    on_floor.discard(ids[0])
             continue
         if typ in ("End Period", "End Game"):
             close("period_end", clock)
@@ -160,7 +180,7 @@ def build_possessions(summary: dict, lsu_id: str = "99") -> GamePossessions:
         ft = _is_ft(p)
         # A made basket ends the possession unless an and-one free throw follows.
         if pending_close and not (ft and cur is not None and team == cur.team):
-            if typ in ("PersonalFoul", "Technical Foul") or "Timeout" in typ or "TimeOut" in typ \
+            if _is_dead_ball_foul(typ) or "Timeout" in typ or "TimeOut" in typ \
                     or "Challenge" in typ:
                 pass   # dead-ball events don't decide yet
             else:
@@ -233,7 +253,9 @@ def build_possessions(summary: dict, lsu_id: str = "99") -> GamePossessions:
             cur.act(clock)
             cur.tov += 1
             close("turnover", clock)
-            pending_start = (other.get(team), "dead_turnover", clock)
+            # NBA steals appear only in the turnover's text.
+            start = "live_turnover" if _STEALS.search(text) else "dead_turnover"
+            pending_start = (other.get(team), start, clock)
             continue
 
         if typ == "Steal" and team:
@@ -241,7 +263,7 @@ def build_possessions(summary: dict, lsu_id: str = "99") -> GamePossessions:
                 pending_start = (team, "live_turnover", pending_start[2])
             continue
 
-        if typ == "PersonalFoul" and cur is not None:
+        if _is_dead_ball_foul(typ) and cur is not None:
             cur.act(clock)
             continue
         # Blocks, timeouts, jump balls, challenges and technical fouls don't change possession.
@@ -270,13 +292,14 @@ def reconcile(game: GamePossessions, scores: dict) -> str | None:
     return "points don't reconcile (" + "; ".join(bad) + ")" if bad else None
 
 
-def records(game: GamePossessions, lsu_id: str = "99") -> list[dict]:
-    """JSON-ready possession records for storage."""
+def records(game: GamePossessions, team_id: str = "99", code: str = "LSU") -> list[dict]:
+    """JSON-ready possession records for storage: the tracked team's rows are
+    labelled `code` ("LSU", "NOP") and the opponent's "OPP"."""
     out = []
     for i, p in enumerate(game.possessions):
         out.append({
             "i": i,
-            "team": "LSU" if p.team == lsu_id else "OPP",
+            "team": code if p.team == team_id else "OPP",
             "half": p.half,
             "start_clock": p.start_clock,
             "end_clock": p.end_clock,

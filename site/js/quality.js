@@ -58,7 +58,7 @@ function row(id, name, list, prep, cfg) {
 }
 
 // Per-player rows (sorted by points added) and a team row for the selected shots.
-export function qualityRows(shots, cells, cfg = CONFIG) {
+export function qualityRows(shots, cells, cfg = CONFIG, teamName = "LSU") {
   const prep = prepareBaseline(cells);
   const groups = new Map();
   for (const s of shots) {
@@ -68,5 +68,5 @@ export function qualityRows(shots, cells, cfg = CONFIG) {
   }
   const players = [...groups.entries()].map(([id, g]) => row(id, g.name, g.list, prep, cfg));
   players.sort((a, b) => b.added - a.added);
-  return { players, team: row("TEAM", "LSU, whole team", shots, prep, cfg) };
+  return { players, team: row("TEAM", `${teamName}, whole team`, shots, prep, cfg) };
 }
