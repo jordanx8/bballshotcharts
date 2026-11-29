@@ -35,6 +35,8 @@ class Team:
     short: str
     code: str                 # possession "team" label for this team's rows
     league: League
+    logo: str = ""            # ESPN logo for light backgrounds
+    logo_dark: str = ""       # ESPN logo for dark backgrounds
 
 
 NCAAM = League(
@@ -51,8 +53,11 @@ NBA = League(
     counts_missed_heaves=False,
 )
 
-LSU = Team(id="lsu", espn_id="99", name="LSU Tigers", short="LSU", code="LSU", league=NCAAM)
-PELICANS = Team(id="nop", espn_id="3", name="New Orleans Pelicans", short="Pelicans", code="NOP", league=NBA)
+LOGOS = "https://a.espncdn.com/i/teamlogos"
+LSU = Team(id="lsu", espn_id="99", name="LSU Tigers", short="LSU", code="LSU", league=NCAAM,
+           logo=f"{LOGOS}/ncaa/500/99.png", logo_dark=f"{LOGOS}/ncaa/500-dark/99.png")
+PELICANS = Team(id="nop", espn_id="3", name="New Orleans Pelicans", short="Pelicans", code="NOP", league=NBA,
+                logo=f"{LOGOS}/nba/500/no.png", logo_dark=f"{LOGOS}/nba/500-dark/no.png")
 
 TEAMS = {t.id: t for t in (LSU, PELICANS)}
 DEFAULT_TEAM = LSU.id
@@ -65,7 +70,7 @@ def registry() -> dict:
         "default": DEFAULT_TEAM,
         "teams": {
             t.id: {"name": t.name, "short": t.short, "code": t.code, "espn_id": t.espn_id,
-                   "league": t.league.id,
+                   "league": t.league.id, "logo": t.logo, "logo_dark": t.logo_dark,
                    "data": "data" + (f"/{t.league.data_subdir}" if t.league.data_subdir else "")}
             for t in TEAMS.values()
         },

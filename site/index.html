@@ -17,7 +17,11 @@
       <div class="view-switch team-switch" id="team-switch" role="radiogroup" aria-label="Team"></div>
     </div>
     <header class="page-head">
-      <h1>Shot Charts</h1>
+      <div class="title-row">
+        <span class="team-logo-box" id="team-logo" aria-hidden="true"></span>
+        <h1>Shot Charts</h1>
+        <p class="team-record" id="team-record" hidden></p>
+      </div>
       <p class="subtitle">Where each player shoots, and points per shot from each spot compared with the average in Compare with.</p>
       <p class="freshness" id="freshness"></p>
     </header>
@@ -28,6 +32,7 @@
 
     <div class="layout" id="content" hidden>
       <section class="chart-card" aria-label="Shot chart">
+        <div class="player-card" id="player-card" hidden></div>
         <div class="chart-head">
           <div class="chart-titles">
             <h2 id="chart-title"></h2>

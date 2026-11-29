@@ -67,6 +67,40 @@ export function periodOptions(league = { period: "half", periods: 2 }) {
     ["ot", "Overtime"]];
 }
 
+// A file that may be missing (team and player profiles): null instead of an error.
+export async function getOptionalJSON(path, get = getJSON) {
+  try {
+    const v = await get(path);
+    return v && typeof v === "object" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+// "6-14 · 12th in the West" from a team profile, the record alone, or null.
+export function recordLine(profile) {
+  if (!profile || !profile.record) return null;
+  return profile.standing ? `${profile.record} · ${profile.standing}` : profile.record;
+}
+
+// A team logo that switches to its dark-background version in dark mode.
+export function logoPicture(light, dark, className) {
+  const pic = document.createElement("picture");
+  if (dark) {
+    const src = document.createElement("source");
+    src.media = "(prefers-color-scheme: dark)";
+    src.srcset = dark;
+    pic.append(src);
+  }
+  const img = document.createElement("img");
+  img.src = light;
+  img.alt = "";
+  img.className = className;
+  img.decoding = "async";
+  pic.append(img);
+  return pic;
+}
+
 export function baselineChoices(meta, season) {
   const b = (meta.seasons[season] || {}).baselines || {};
   const ids = Object.keys(b).sort((x, y) => (x === "power" ? -1 : y === "power" ? 1 : x.localeCompare(y)));
@@ -243,6 +277,8 @@ export class Selection {
     document.title = name;
     const h1 = document.querySelector("h1");
     if (h1) h1.textContent = name;
+    const logoBox = $("team-logo");
+    if (logoBox && team.logo) logoBox.replaceChildren(logoPicture(team.logo, team.logo_dark, "team-logo"));
     $("f-half-label").textContent = team.league.period === "half" ? "Half" : "Quarter";
     setOptions($("f-half"), periodOptions(team.league), "");
     this.drawTeamSwitch(registry);
@@ -257,7 +293,14 @@ export class Selection {
       b.setAttribute("role", "radio");
       b.setAttribute("aria-checked", String(id === this.team.id));
       b.dataset.team = id;
-      b.textContent = t.name;
+      const full = document.createElement("span");
+      full.className = "name-full";
+      full.textContent = t.name;
+      const short = document.createElement("span");
+      short.className = "name-short";
+      short.textContent = t.short;
+      if (t.logo) b.append(logoPicture(t.logo, t.logo_dark, "toggle-logo"));
+      b.append(full, short);
       b.addEventListener("click", () => {
         if (id === this.team.id) return;
         remember("team", id);
@@ -287,9 +330,19 @@ export class Selection {
 
   async loadSeason(season, want = null) {
     const s = this.state;
-    const shots = await getJSON(`${this.team.data}/${season}/${this.team.id}/shots.json`);
+    const base = `${this.team.data}/${season}/${this.team.id}`;
+    const [shots, profile, players] = await Promise.all([
+      getJSON(`${base}/shots.json`), getOptionalJSON(`${base}/team.json`), getOptionalJSON(`${base}/players.json`)]);
     s.season = season;
     s.shots = shots.shots;
+    s.teamProfile = profile;
+    s.players = (players && players.players) || {};
+    const line = $("team-record");
+    if (line) {
+      const text = recordLine(profile);
+      line.textContent = text || "";
+      line.hidden = !text;
+    }
     const choices = baselineChoices(s.meta, season);
     setOptions($("f-baseline"), choices, want ? want.base : $("f-baseline").value);
     // A single option stays visible, so its label still names the baseline.

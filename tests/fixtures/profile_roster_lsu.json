@@ -1,0 +1,162 @@
+{
+ "_note": "Real ESPN LSU roster (2026-11-29), trimmed.",
+ "season": {
+  "year": 2027
+ },
+ "athletes": [
+  {
+   "id": "5174959",
+   "displayName": "Abdi Bashir Jr.",
+   "jersey": "1",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5174959.png"
+   }
+  },
+  {
+   "id": "5458828",
+   "displayName": "Jordan Bender",
+   "jersey": "5",
+   "position": {
+    "abbreviation": "F"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5458828.png"
+   }
+  },
+  {
+   "id": "5105794",
+   "displayName": "Skyy Clark",
+   "jersey": "55",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5105794.png"
+   }
+  },
+  {
+   "id": "5107782",
+   "displayName": "Donovan Dent",
+   "jersey": "3",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5107782.png"
+   }
+  },
+  {
+   "id": "5464194",
+   "displayName": "Brice Dessert",
+   "jersey": "13",
+   "position": {
+    "abbreviation": "C"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5464194.png"
+   }
+  },
+  {
+   "id": "4895780",
+   "displayName": "Mo Dioubate",
+   "jersey": "10",
+   "position": {
+    "abbreviation": "F"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/4895780.png"
+   }
+  },
+  {
+   "id": "5458827",
+   "displayName": "Bradley Fife",
+   "jersey": "4",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5458827.png"
+   }
+  },
+  {
+   "id": "5442783",
+   "displayName": "Gilad Levy",
+   "jersey": "18",
+   "position": {
+    "abbreviation": "C"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5442783.png"
+   }
+  },
+  {
+   "id": "5281137",
+   "displayName": "Saliou Niang",
+   "jersey": "7",
+   "position": {
+    "abbreviation": "F"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5281137.png"
+   }
+  },
+  {
+   "id": "4712837",
+   "displayName": "Austin Nunez",
+   "jersey": "2",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/4712837.png"
+   }
+  },
+  {
+   "id": "5458829",
+   "displayName": "Strake Pearson",
+   "jersey": "22",
+   "position": {
+    "abbreviation": "C"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5458829.png"
+   }
+  },
+  {
+   "id": "5458830",
+   "displayName": "Michael Ruzic",
+   "jersey": "32",
+   "position": {
+    "abbreviation": "C"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5458830.png"
+   }
+  },
+  {
+   "id": "5177518",
+   "displayName": "Luke Stansbury",
+   "jersey": "0",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5177518.png"
+   }
+  },
+  {
+   "id": "5060733",
+   "displayName": "Divine Ugochukwu",
+   "jersey": "99",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/5060733.png"
+   }
+  }
+ ]
+}

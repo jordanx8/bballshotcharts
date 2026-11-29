@@ -31,11 +31,13 @@ from shotdata.espn import (  # noqa: E402
     team_conferences,
 )
 from shotdata.possessions import build_possessions, final_scores, reconcile, records  # noqa: E402
-from shotdata.store import NBA_CONFERENCE, SeasonStore, game_payload, membership_hash  # noqa: E402
+from shotdata.profiles import ProfileError, parse_overview, parse_roster, parse_team  # noqa: E402
+from shotdata.store import NBA_CONFERENCE, SeasonStore, dumps, game_payload, membership_hash  # noqa: E402
 from shotdata.teams import LSU, PELICANS, Team, registry_json  # noqa: E402
 
 BASE = LSU.league.base
 NBA_BASE = PELICANS.league.base
+ATHLETES = "https://site.web.api.espn.com/apis/common/v3/sports/basketball"
 STANDINGS = "https://site.api.espn.com/apis/v2/sports/basketball/mens-college-basketball/standings"
 MIN_INTERVAL = 0.34          # about 3 requests per second
 REFETCH_DAYS = 3
@@ -184,9 +186,12 @@ def run_league(client: "Client", team: Team, data_dir: Path, season: int, today:
                    and not store.is_current(gid, mhash))
     print(f"{len(scheduled)} games on baseline schedules, {completed} completed, "
           f"{len(index)} already indexed, {len(picks)} to fetch ({upgrades} format/membership upgrades)")
+    profiles = season == default_season(today)
     if dry_run:
         mine = sum(1 for gid in picks if team.espn_id in scheduled[gid].team_ids)
         print(f"dry run: would fetch {len(picks)} games ({mine} {team.short} games); nothing written")
+        if profiles:
+            print(f"dry run: would also fetch the {team.short} team, roster and player season averages")
         return 0
 
     payloads = {}
@@ -230,7 +235,76 @@ def run_league(client: "Client", team: Team, data_dir: Path, season: int, today:
           f"({flagged_total} without five {team.short} players on the floor in games fetched this run)")
     for bid, b in meta["baselines"].items():
         print(f"  baseline {bid}: {b['games']} games, {b['fga']} shots, {b['excluded']} without location")
+    if profiles:   # ESPN's team and player endpoints only describe the current season
+        fetch_profiles(client, team, store.season_dir, season)
     return 0
+
+
+def season_label(season: int) -> str:
+    """2027 -> "2026-27", the label ESPN gives a college season's row."""
+    return f"{season - 1}-{str(season)[2:]}"
+
+
+def _write_if_changed(path: Path, data: dict, now: str) -> bool:
+    """Write {as_of, **data} unless the file already holds the same data."""
+    try:
+        old = json.loads(path.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        old = None
+    if old is not None and {k: v for k, v in old.items() if k != "as_of"} == data:
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(dumps({"as_of": now, **data}))
+    return True
+
+
+def fetch_profiles(client: "Client", team: Team, season_dir: Path, season: int) -> None:
+    """Team record/standing and player headshots/averages for the current season.
+
+    Every failure here is a warning: the previous file stays and the run goes on.
+    """
+    league_path = team.league.base.rsplit("/", 1)[1]
+    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    team_dir = season_dir / team.id
+    try:
+        info = parse_team(client.get(f"{team.league.base}/teams/{team.espn_id}"))
+        if _write_if_changed(team_dir / "team.json", info, now):
+            print(f"  {team.short} record: {info['record']} · {info['standing']}")
+    except (FetchError, ProfileError) as e:
+        print(f"WARNING: {team.short} team profile not updated: {e}", file=sys.stderr)
+
+    try:
+        roster = parse_roster(client.get(f"{team.league.base}/teams/{team.espn_id}/roster"))
+    except (FetchError, ProfileError) as e:
+        print(f"WARNING: {team.short} player profiles not updated: {e}", file=sys.stderr)
+        return
+    try:
+        previous = json.loads((team_dir / "players.json").read_text()).get("players", {})
+    except (FileNotFoundError, json.JSONDecodeError):
+        previous = {}
+    try:
+        shots = json.loads((team_dir / "shots.json").read_text())["shots"]
+    except (FileNotFoundError, json.JSONDecodeError, KeyError):
+        shots = []
+    players = {pid: dict(p) for pid, p in roster.items()}
+    for s in shots:   # shooters who have left the roster still get a card
+        if s.get("shooter_id") and s["shooter_id"] not in players:
+            players[s["shooter_id"]] = {"name": s.get("shooter"), "jersey": None, "position": None, "headshot": None}
+    label = season_label(season)
+    missing = 0
+    for pid in sorted(players, key=int):
+        try:
+            avg = parse_overview(client.get(f"{ATHLETES}/{league_path}/athletes/{pid}/overview"), label)
+        except (FetchError, ProfileError):
+            avg = (previous.get(pid) or {}).get("averages")   # keep what we had
+            missing += 1
+        players[pid]["averages"] = avg
+    if missing:
+        print(f"WARNING: {missing} {team.short} player overview(s) failed; kept their previous averages",
+              file=sys.stderr)
+    _write_if_changed(team_dir / "players.json", {"season_label": label, "players": players}, now)
+    print(f"  {team.short} players: {len(players)} "
+          f"({sum(1 for p in players.values() if p['averages'])} with season averages)")
 
 
 def write_registry(data_dir: Path) -> None:

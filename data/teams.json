@@ -38,6 +38,8 @@
       "data": "data",
       "espn_id": "99",
       "league": "ncaam",
+      "logo": "https://a.espncdn.com/i/teamlogos/ncaa/500/99.png",
+      "logo_dark": "https://a.espncdn.com/i/teamlogos/ncaa/500-dark/99.png",
       "name": "LSU Tigers",
       "short": "LSU"
     },
@@ -46,6 +48,8 @@
       "data": "data/nba",
       "espn_id": "3",
       "league": "nba",
+      "logo": "https://a.espncdn.com/i/teamlogos/nba/500/no.png",
+      "logo_dark": "https://a.espncdn.com/i/teamlogos/nba/500-dark/no.png",
       "name": "New Orleans Pelicans",
       "short": "Pelicans"
     }

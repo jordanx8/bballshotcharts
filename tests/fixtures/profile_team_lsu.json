@@ -1,0 +1,119 @@
+{
+ "_note": "Real ESPN college team response for LSU (2026-11-29), trimmed.",
+ "team": {
+  "id": "99",
+  "abbreviation": "LSU",
+  "displayName": "LSU Tigers",
+  "color": "461d76",
+  "alternateColor": "fdd023",
+  "logos": [
+   {
+    "href": "https://a.espncdn.com/i/teamlogos/ncaa/500/99.png",
+    "rel": [
+     "full",
+     "default"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/i/teamlogos/ncaa/500-dark/99.png",
+    "rel": [
+     "full",
+     "dark"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/primary_logo_on_white_color.png",
+    "rel": [
+     "full",
+     "primary_logo_on_white_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/primary_logo_on_black_color.png",
+    "rel": [
+     "full",
+     "primary_logo_on_black_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/primary_logo_on_primary_color.png",
+    "rel": [
+     "full",
+     "primary_logo_on_primary_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/primary_logo_on_secondary_color.png",
+    "rel": [
+     "full",
+     "primary_logo_on_secondary_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/primary_logo_black.png",
+    "rel": [
+     "full",
+     "primary_logo_black"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/primary_logo_white.png",
+    "rel": [
+     "full",
+     "primary_logo_white"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/secondary_logo_on_white_color.png",
+    "rel": [
+     "full",
+     "secondary_logo_on_white_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/secondary_logo_on_black_color.png",
+    "rel": [
+     "full",
+     "secondary_logo_on_black_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/secondary_logo_on_primary_color.png",
+    "rel": [
+     "full",
+     "secondary_logo_on_primary_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/secondary_logo_on_secondary_color.png",
+    "rel": [
+     "full",
+     "secondary_logo_on_secondary_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/secondary_logo_black.png",
+    "rel": [
+     "full",
+     "secondary_logo_black"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/0082bd85-3d3b-7d16-f176-b72443a93398/logos/secondary_logo_white.png",
+    "rel": [
+     "full",
+     "secondary_logo_white"
+    ]
+   }
+  ],
+  "record": {
+   "items": [
+    {
+     "type": "total",
+     "summary": "8-0"
+    }
+   ]
+  },
+  "standingSummary": "1st in SEC"
+ }
+}

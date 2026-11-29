@@ -4,6 +4,7 @@ import { zoneAt, zoneTable } from "./zones.js";
 import { ZoneMap } from "./zonemap.js";
 import { HeatMap } from "./heatmap.js";
 import { attemptsNear } from "./heat.js";
+import { playerCard } from "./playercard.js";
 import { Selection, applyFilters, fmtDate, periodLabel, recall, remember, seasonLabel } from "./data.js";
 
 const $ = (id) => document.getElementById(id);
@@ -46,6 +47,51 @@ const fmtPts = (v) => (v == null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v)
 
 function halfLabel(h) {
   return periodLabel(h, state.team ? state.team.league : undefined);
+}
+
+// ---------- player card ----------
+// ESPN's whole-season averages for the selected player; they don't follow the filters.
+function renderPlayerCard(playerId, playerName) {
+  const box = $("player-card");
+  if (!playerId) {
+    box.hidden = true;
+    box.replaceChildren();
+    return;
+  }
+  const c = playerCard((state.players || {})[playerId], playerName);
+  const make = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const initials = make("div", "player-initials", c.initials);
+  initials.setAttribute("aria-hidden", "true");
+  let photo = initials;
+  if (c.headshot) {
+    photo = make("img", "player-photo");
+    photo.alt = `${c.name} headshot`;
+    photo.src = c.headshot;
+    photo.addEventListener("error", () => photo.replaceWith(initials), { once: true });
+  }
+  const info = make("div", "player-info");
+  const title = make("p", "player-name", c.name);
+  const meta = [c.jersey, c.position].filter(Boolean).join(" · ");
+  if (meta) title.append(make("span", "player-meta", meta));
+  info.append(title);
+  if (c.averages) {
+    const list = make("ul", "player-avgs");
+    for (const [k, v] of c.averages) {
+      const li = make("li");
+      li.append(make("b", null, v), make("span", null, k));
+      list.append(li);
+    }
+    info.append(list, make("p", "player-note", "ESPN season averages"));
+  } else {
+    info.append(make("p", "player-note", "Season averages unavailable"));
+  }
+  box.replaceChildren(photo, info);
+  box.hidden = false;
 }
 
 // ---------- color ----------
@@ -124,7 +170,9 @@ function render() {
 
   // Title and subtitle
   const playerOpt = $("f-player").selectedOptions[0];
-  $("chart-title").textContent = f.player ? playerOpt.textContent.replace(/ \(\d+\)$/, "") : `${state.team.short}, whole team`;
+  const playerName = f.player ? playerOpt.textContent.replace(/ \(\d+\)$/, "") : null;
+  $("chart-title").textContent = playerName || `${state.team.short}, whole team`;
+  renderPlayerCard(f.player, playerName);
   const made = shots.reduce((a, s) => a + (s.made ? 1 : 0), 0);
   const pts = shots.reduce((a, s) => a + s.pts, 0);
   $("chart-sub").textContent = shots.length

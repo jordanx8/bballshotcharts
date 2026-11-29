@@ -94,11 +94,25 @@ class FakeNBA:
         self.games = {gid: load_fixture(name) for gid, name in NBA_GAMES.items()}
         self.requests = 0
         self.urls = []
+        self.load = load_fixture
+
+    profile_fail = ()   # URL fragments whose profile requests fail
 
     def get(self, url):
         self.requests += 1
         self.urls.append(url)
+        if any(f in url for f in self.profile_fail):
+            raise fetch.FetchError("HTTP 503 after 5 attempts")
+        if url.startswith(fetch.ATHLETES):
+            assert "/nba/athletes/" in url and url.endswith("/overview"), url
+            if "/athletes/4277813/" in url:
+                return self.load("profile_overview_nba.json")
+            raise fetch.FetchError("HTTP 404")
         assert url.startswith(fetch.NBA_BASE), url
+        if url.endswith("/teams/3"):
+            return self.load("profile_team_nop.json")
+        if url.endswith("/teams/3/roster"):
+            return self.load("profile_roster_nop.json")
         if url.endswith("/teams"):
             return self.teams
         if "/schedule?" in url:
@@ -228,3 +242,70 @@ def test_tampered_score_withholds_the_game(load_fixture):
             c["score"] = str(int(c["score"]) + 2)
     payload, reason, _ = fetch.process_game(summary, nba_team_conf(load_fixture), "m", PELICANS)
     assert payload is None and "don't reconcile" in reason
+
+
+# ---------- team and player profiles ----------
+
+def _profile_run(tmp_path, monkeypatch, load_fixture, *args, fail=()):
+    client = FakeNBA(load_fixture)
+    client.profile_fail = fail
+    monkeypatch.setattr(fetch, "Client", lambda: client)
+    monkeypatch.setattr(fetch, "default_season", lambda today: 2027)   # 2027 is "now"
+    code = fetch.main(["--league", "nba", "--data-dir", str(tmp_path), *args])
+    return code, client
+
+
+def test_profiles_written_for_the_current_season(tmp_path, monkeypatch, load_fixture, capsys):
+    code, _ = _profile_run(tmp_path, monkeypatch, load_fixture, "--season", "2027")
+    assert code == 0
+    root = tmp_path / "nba" / "2027" / "nop"
+    team = json.loads((root / "team.json").read_text())
+    assert team["record"] == "6-14" and team["standing"] == "12th in the West" and team["as_of"]
+    players = json.loads((root / "players.json").read_text())
+    assert players["season_label"] == "2026-27"
+    jones = players["players"]["4277813"]
+    assert jones["name"] == "Herbert Jones" and jones["headshot"] and jones["averages"]["PTS"] == "6.7"
+    roster_ids = {a["id"] for a in load_fixture("profile_roster_nop.json")["athletes"]}
+    shooters = {s["shooter_id"] for s in json.loads((root / "shots.json").read_text())["shots"]}
+    assert set(players["players"]) == roster_ids | shooters
+    for pid in shooters - roster_ids:   # left the roster: averages may exist, no headshot
+        assert players["players"][pid]["headshot"] is None
+    # A second identical run rewrites neither file.
+    before = {p.name: p.read_text() for p in (root / "team.json", root / "players.json")}
+    _profile_run(tmp_path, monkeypatch, load_fixture, "--season", "2027")
+    assert {p.name: p.read_text() for p in (root / "team.json", root / "players.json")} == before
+
+
+def test_failed_roster_keeps_previous_players_and_still_writes_shots(tmp_path, monkeypatch, load_fixture, capsys):
+    _profile_run(tmp_path, monkeypatch, load_fixture, "--season", "2027")
+    root = tmp_path / "nba" / "2027" / "nop"
+    old = (root / "players.json").read_text()
+    (root / "shots.json").unlink()
+    code, _ = _profile_run(tmp_path, monkeypatch, load_fixture, "--season", "2027", fail=("/roster",))
+    assert code == 0
+    assert (root / "players.json").read_text() == old
+    assert (root / "shots.json").exists()
+    assert "player profiles not updated" in capsys.readouterr().err
+
+
+def test_failed_overview_keeps_previous_averages(tmp_path, monkeypatch, load_fixture, capsys):
+    _profile_run(tmp_path, monkeypatch, load_fixture, "--season", "2027")
+    _profile_run(tmp_path, monkeypatch, load_fixture, "--season", "2027", fail=("/athletes/4277813/",))
+    players = json.loads((tmp_path / "nba" / "2027" / "nop" / "players.json").read_text())["players"]
+    assert players["4277813"]["averages"]["PTS"] == "6.7"
+    assert "kept their previous averages" in capsys.readouterr().err
+
+
+def test_past_season_writes_no_profiles(tmp_path, monkeypatch, load_fixture, capsys):
+    code, client = _profile_run(tmp_path, monkeypatch, load_fixture, "--season", "2026")
+    assert code == 0
+    assert not list(tmp_path.rglob("team.json")) and not list(tmp_path.rglob("players.json"))
+    assert not any("/roster" in u or "/overview" in u or u.endswith("/teams/3") for u in client.urls)
+
+
+def test_dry_run_makes_no_profile_requests(tmp_path, monkeypatch, load_fixture, capsys):
+    code, client = _profile_run(tmp_path, monkeypatch, load_fixture, "--season", "2027", "--dry-run")
+    assert code == 0
+    assert not any("/roster" in u or "/overview" in u or u.endswith("/teams/3") for u in client.urls)
+    assert "would also fetch the Pelicans team, roster" in capsys.readouterr().out
+    assert not any(tmp_path.rglob("*"))

@@ -2,6 +2,8 @@
 
 Shot charts for LSU men's basketball and the New Orleans Pelicans, showing where each player shoots and how efficient they are from each spot compared with power-conference teams, all of Division I or the SEC (for LSU), or the NBA average (for the Pelicans).
 
+- **Logos and record:** each option in the team toggle shows the team's logo (just "LSU" and "Pelicans" on a phone), and both pages show the selected team's logo beside the heading. Logos switch to ESPN's dark-background versions in dark mode. The heading line also shows the team's record and standing as of the last data update, e.g. "6-14 · 12th in the West" or "8-0 · 1st in SEC". If there's no saved record, the line is left out.
+- **Player card:** picking one player on the shot charts page shows a card above the chart with their headshot (or initials if there isn't one), jersey number, position and ESPN's season averages: GP, MIN, PTS, REB, AST, FG%, 3P% and FT%. These are whole-season numbers, so they don't change with the filters. Logos and headshots load from ESPN's image servers.
 - **Team toggle:** "LSU Tigers | New Orleans Pelicans" at the top of both pages switches everything on the page to that team. The choice is kept in the page address (`?team=nop`) and remembered in your browser. A link without a team that carries other selections was made before the toggle, so it opens LSU; a bare address opens the team you last chose. Switching resets the season, player, game and Compare with to the new team's defaults, and keeps the chart view, minimums and dot layer. For the Pelicans the court has NBA lines (23' 9" arc, 22' corners, 16-ft lane), the zones follow them, the period filter offers quarters, and Compare with has one option, NBA average (shown but not changeable). Missed end-of-period heaves aren't counted as NBA attempts, matching the box score.
 
 - **Data:** a GitHub Actions job pulls play-by-play from ESPN every night during the season and commits it to `data/` as JSON.
@@ -40,6 +42,10 @@ Division I teams play about 5,500 games a season (1,504 were complete by late No
 
 The NBA pass reads ESPN's 30-team NBA list (one request; fewer than 30 teams stops it without changing anything), then each team's regular-season schedule (`seasontype=2`, so NBA Cup games are in, preseason and playoffs are out). It fetches games with the same rules as college. That's about 30 schedule requests plus about 15 new games on a typical night, and about 1,230 games for a full season. The 2026-27 backfill (286 games through Nov 28) took 317 requests, and NBA per-game files average about 10 KB, so a full season's `games/` folder is about 12 MB. The Pelicans' `shots.json` and `possessions.json` were 0.7 MB and 1.4 MB after 20 games.
 
+### Team and player profiles
+
+For the current season only, after each league's shot data, the fetcher also saves the tracked team's record, standing and logos (one request), its roster (one request), and ESPN's season averages for every roster player and every player with shots this season (one request each). That's about 20 requests per team. These files are a nice-to-have: if a request fails or ESPN's answer looks wrong, the run prints a `WARNING`, keeps the previous file (or a player's previous averages), and still succeeds. A backfill of a past season doesn't touch them, because ESPN only describes the current season. The files are rewritten only when something in them changed.
+
 ## Data layout
 
 ```
@@ -52,6 +58,8 @@ data/
     games/<gameId>.json       per game: LSU shots + shot counts per court cell, by conference and position
     lsu/shots.json            every LSU field-goal attempt (rebuilt from games/)
     lsu/possessions.json      every possession in LSU games, both teams, with LSU's five on the floor
+    lsu/team.json             LSU's record, standing and logos (current season)
+    lsu/players.json          LSU players' headshots, jersey, position and ESPN season averages (current season)
     baseline/power.json       power-conference baseline: [x, y, pa, fga, fgm, pts] per 1-ft cell
     baseline/sec.json         SEC-only baseline, same format
     baseline/d1.json          all-Division I baseline, same format
@@ -63,6 +71,8 @@ data/
       games/<gameId>.json     per game: Pelicans shots and possessions + NBA shot counts per court cell, by position
       nop/shots.json          every Pelicans field-goal attempt
       nop/possessions.json    every possession in Pelicans games, both teams, with the Pelicans' five on the floor
+      nop/team.json           the Pelicans' record, standing and logos (current season)
+      nop/players.json        Pelicans players' headshots, jersey, position and ESPN season averages (current season)
       baseline/nba.json       NBA average: all 30 teams, same format as the college baselines
       baseline/nba-g|f|c.json NBA average for guards, forwards or centers
 ```

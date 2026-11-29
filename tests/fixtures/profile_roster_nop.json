@@ -1,0 +1,206 @@
+{
+ "_note": "Real ESPN Pelicans roster (2026-11-29), trimmed.",
+ "season": {
+  "year": 2027
+ },
+ "athletes": [
+  {
+   "id": "4397136",
+   "displayName": "Saddiq Bey",
+   "jersey": "41",
+   "position": {
+    "abbreviation": "F"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4397136.png"
+   }
+  },
+  {
+   "id": "4712862",
+   "displayName": "Malik Dia",
+   "jersey": "8",
+   "position": {
+    "abbreviation": "F"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4712862.png"
+   }
+  },
+  {
+   "id": "5144091",
+   "displayName": "Jeremiah Fears",
+   "jersey": "0",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/5144091.png"
+   }
+  },
+  {
+   "id": "5170947",
+   "displayName": "AJ Johnson",
+   "jersey": "14",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/5170947.png"
+   }
+  },
+  {
+   "id": "4277813",
+   "displayName": "Herbert Jones",
+   "jersey": "2",
+   "position": {
+    "abbreviation": "F"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4277813.png"
+   }
+  },
+  {
+   "id": "3442",
+   "displayName": "DeAndre Jordan",
+   "jersey": "6",
+   "position": {
+    "abbreviation": "C"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/3442.png"
+   }
+  },
+  {
+   "id": "4683634",
+   "displayName": "Bennedict Mathurin",
+   "jersey": "24",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4683634.png"
+   }
+  },
+  {
+   "id": "4997538",
+   "displayName": "Karlo Matkovic",
+   "jersey": "17",
+   "position": {
+    "abbreviation": "F"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4997538.png"
+   }
+  },
+  {
+   "id": "4576086",
+   "displayName": "Bryce McGowens",
+   "jersey": "11",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4576086.png"
+   }
+  },
+  {
+   "id": "5061589",
+   "displayName": "Yves Missi",
+   "jersey": "21",
+   "position": {
+    "abbreviation": "C"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/5061589.png"
+   }
+  },
+  {
+   "id": "4397688",
+   "displayName": "Trey Murphy III",
+   "jersey": "25",
+   "position": {
+    "abbreviation": "F"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4397688.png"
+   }
+  },
+  {
+   "id": "3907497",
+   "displayName": "Dejounte Murray",
+   "jersey": "5",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/3907497.png"
+   }
+  },
+  {
+   "id": "4703115",
+   "displayName": "Jaron Pierre Jr.",
+   "jersey": "10",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4703115.png"
+   }
+  },
+  {
+   "id": "4277956",
+   "displayName": "Jordan Poole",
+   "jersey": "3",
+   "position": {
+    "abbreviation": "G"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4277956.png"
+   }
+  },
+  {
+   "id": "4869780",
+   "displayName": "Derik Queen",
+   "jersey": "22",
+   "position": {
+    "abbreviation": "C"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4869780.png"
+   }
+  },
+  {
+   "id": "4683742",
+   "displayName": "Julian Reese",
+   "jersey": "13",
+   "position": {
+    "abbreviation": "F"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4683742.png"
+   }
+  },
+  {
+   "id": "4431675",
+   "displayName": "Trendon Watford",
+   "jersey": "9",
+   "position": {
+    "abbreviation": "F"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4431675.png"
+   }
+  },
+  {
+   "id": "4395628",
+   "displayName": "Zion Williamson",
+   "jersey": "1",
+   "position": {
+    "abbreviation": "F"
+   },
+   "headshot": {
+    "href": "https://a.espncdn.com/i/headshots/nba/players/full/4395628.png"
+   }
+  }
+ ]
+}

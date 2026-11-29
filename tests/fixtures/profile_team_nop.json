@@ -1,0 +1,142 @@
+{
+ "_note": "Real ESPN NBA team response for the Pelicans (2026-11-29), trimmed.",
+ "team": {
+  "id": "3",
+  "abbreviation": "NO",
+  "displayName": "New Orleans Pelicans",
+  "color": "0a2240",
+  "alternateColor": "b4975a",
+  "logos": [
+   {
+    "href": "https://a.espncdn.com/i/teamlogos/nba/500/no.png",
+    "rel": [
+     "full",
+     "default"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/i/teamlogos/nba/500-dark/no.png",
+    "rel": [
+     "full",
+     "dark"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/no.png",
+    "rel": [
+     "full",
+     "scoreboard"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/i/teamlogos/nba/500-dark/scoreboard/no.png",
+    "rel": [
+     "full",
+     "scoreboard",
+     "dark"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/primary_logo_on_white_color.png",
+    "rel": [
+     "full",
+     "primary_logo_on_white_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/primary_logo_on_black_color.png",
+    "rel": [
+     "full",
+     "primary_logo_on_black_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/primary_logo_on_primary_color.png",
+    "rel": [
+     "full",
+     "primary_logo_on_primary_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/primary_logo_on_secondary_color.png",
+    "rel": [
+     "full",
+     "primary_logo_on_secondary_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/primary_logo_black.png",
+    "rel": [
+     "full",
+     "primary_logo_black"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/primary_logo_white.png",
+    "rel": [
+     "full",
+     "primary_logo_white"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/secondary_logo_on_white_color.png",
+    "rel": [
+     "full",
+     "secondary_logo_on_white_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/secondary_logo_on_black_color.png",
+    "rel": [
+     "full",
+     "secondary_logo_on_black_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/secondary_logo_on_primary_color.png",
+    "rel": [
+     "full",
+     "secondary_logo_on_primary_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/secondary_logo_on_secondary_color.png",
+    "rel": [
+     "full",
+     "secondary_logo_on_secondary_color"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/secondary_logo_black.png",
+    "rel": [
+     "full",
+     "secondary_logo_black"
+    ]
+   },
+   {
+    "href": "https://a.espncdn.com/guid/9461f397-7882-94c0-c18c-e89bdc9e570e/logos/secondary_logo_white.png",
+    "rel": [
+     "full",
+     "secondary_logo_white"
+    ]
+   }
+  ],
+  "record": {
+   "items": [
+    {
+     "type": "total",
+     "summary": "6-14"
+    },
+    {
+     "type": "home",
+     "summary": "4-8"
+    },
+    {
+     "type": "road",
+     "summary": "2-6"
+    }
+   ]
+  },
+  "standingSummary": "12th in Western Conference Division"
+ }
+}
