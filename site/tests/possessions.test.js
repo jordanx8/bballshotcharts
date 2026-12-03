@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { contextTable, filterPossessions, lineupTable, onOffTable, playType, playTypeTable } from "../js/possessions.js";
+import { contextTable, filterPossessions, lineupTable, nameMap, onOffTable, playType, playTypeTable } from "../js/possessions.js";
 
 const close = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
 
@@ -150,4 +150,19 @@ test("groupTable credits every subset, rates pairs, filters by player", () => {
   // Sorted by net, high to low.
   const nets = pairs.map((g) => g.net);
   assert.ok(nets.every((n, i) => i === 0 || nets[i - 1] >= n || n === null));
+});
+
+test("nameMap names roster players who never shot or assisted", () => {
+  const shots = [
+    { shooter_id: "1", shooter: "Shot Taker", assister_id: "2", assister: "Pass Maker" },
+    { shooter_id: "4", shooter: "Not On Roster", assister_id: null, assister: null },
+  ];
+  const roster = { "1": { name: "Shot Taker" }, "3": { name: "Bench Player" }, "5": { name: null } };
+  const names = nameMap(shots, roster);
+  assert.equal(names.get("3"), "Bench Player");
+  assert.equal(names.get("2"), "Pass Maker");
+  assert.equal(names.get("4"), "Not On Roster");
+  assert.equal(names.has("5"), false);
+  assert.equal(nameMap(shots).get("1"), "Shot Taker");
+  assert.equal(nameMap(shots, null).size, 3);
 });

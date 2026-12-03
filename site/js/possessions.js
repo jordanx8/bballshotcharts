@@ -1,6 +1,20 @@
 // Possession-level insights: context, play type, lineups and on/off.
 // Pure functions, no DOM, so they run in Node tests.
 
+// Player id -> name for the lineup and on/off tables. The roster file
+// (players.json) names everyone who played, including players who never took
+// or assisted a shot; shot names fill in anyone the roster lacks, such as a
+// past season with no roster file.
+export function nameMap(shots, roster = {}) {
+  const names = new Map();
+  for (const [id, p] of Object.entries(roster || {})) if (p && p.name) names.set(id, p.name);
+  for (const s of shots || []) {
+    if (s.shooter_id && s.shooter && !names.has(s.shooter_id)) names.set(s.shooter_id, s.shooter);
+    if (s.assister_id && s.assister && !names.has(s.assister_id)) names.set(s.assister_id, s.assister);
+  }
+  return names;
+}
+
 // ESPN shot wording -> play type. Order matters: "tip in dunk" is a tip-in,
 // "alley oop dunk" an alley-oop, "driving layup" before plain "layup".
 export function playType(desc, pa) {

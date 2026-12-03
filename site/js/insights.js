@@ -1,7 +1,7 @@
 import { Selection, applyFilters, getJSON, recall, remember } from "./data.js";
 import { qualityRows } from "./quality.js";
 import { assistNetwork, topConnections } from "./assists.js";
-import { contextTable, filterPossessions, groupTable, onOffTable, playTypeTable } from "./possessions.js";
+import { contextTable, filterPossessions, groupTable, nameMap, onOffTable, playTypeTable } from "./possessions.js";
 import { applySort, makeSortable, setSort } from "./tablesort.js";
 
 // Re-apply each table's chosen sort after its rows are re-rendered.
@@ -321,12 +321,7 @@ const fmtRtg = (v) => (v == null ? "–" : v.toFixed(1));
 const fmtNet = (v) => (v == null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}`);
 
 function playerNames() {
-  const names = new Map();
-  for (const s of state.shots) {
-    if (s.shooter_id) names.set(s.shooter_id, s.shooter);
-    if (s.assister_id) names.set(s.assister_id, s.assister);
-  }
-  return names;
+  return nameMap(state.shots, state.players);
 }
 
 const lastName = (n) => String(n || "?").split(" ").filter((w) => !/^(Jr\.|Sr\.|II|III|IV)$/.test(w)).pop();
